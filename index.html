@@ -483,6 +483,26 @@
     table.ecommers-table tr.row-weight-alert { background: rgba(239, 68, 68, 0.12); }
     .mini-inp { width: 78px; padding: 4px 6px; font-size: var(--fs-sub); border-radius: 6px; }
 
+
+    .chat-select-bar {
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between;
+      margin-top: 8px; padding: 8px 11px; border-radius: 9px;
+      background: rgba(163, 230, 53, 0.08); border: 1px solid rgba(163, 230, 53, 0.32);
+    }
+    .chat-bubble.selectable { cursor: pointer; }
+    .chat-bubble.selected-for-delete {
+      border-color: var(--rose) !important;
+      background: rgba(239, 68, 68, 0.14) !important;
+      box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.45);
+    }
+    .chat-msg-check {
+      width: 16px; height: 16px; accent-color: var(--rose); cursor: pointer; flex-shrink: 0;
+    }
+    .depurar-panel {
+      margin-top: 10px; padding: 12px; border-radius: 10px;
+      background: rgba(239, 68, 68, 0.08); border: 1px solid rgba(239, 68, 68, 0.36);
+    }
+
     /* Modal */
     .modal-backdrop {
       position: fixed; inset: 0; background: rgba(11, 16, 23, 0.84);
@@ -527,7 +547,7 @@
     <div class="topbar-title-box">
       <div class="brand">
         <h1>Operaciones Courier 2026</h1>
-        <span id="lblSyncGlobal">Aeropuertos Argentina Cargas · Ezeiza . Equipo COURIER </span>
+        <span id="lblSyncGlobal">Aeropuertos Argentina Cargas · Ezeiza / TCA / TUC · Modo Local (localStorage)</span>
       </div>
       <div class="flex-row" id="topbarRightStatus"></div>
     </div>
@@ -656,7 +676,7 @@
           </div>
           <div>
             <label for="loginPassword">Contraseña / PIN *</label>
-            <input type="password" id="loginPassword" placeholder="COLOCAR CLAVE DE ACCESO" onkeydown="if(event.key==='Enter') loginConsignatario()" />
+            <input type="password" id="loginPassword" placeholder="Ej: 1234" onkeydown="if(event.key==='Enter') loginConsignatario()" />
           </div>
         </div>
         <div class="flex-row" style="margin-top:12px;">
@@ -664,9 +684,9 @@
         </div>
         <div class="card-sub" style="margin-top:12px; font-size:var(--fs-label); color:var(--text-muted);">
           <b>Cuentas de prueba en local:</b><br/>
-          • <b>NET COURIER</b> → Credencial: <code>EJ: CRED-NET-....</code> · Clave: <code>....</code><br/>
-          • <b>DHL EXPRESS</b> → Credencial: <code>EJ: CRED-DHL-....</code> · Clave: <code>....</code><br/>
-          • <b>FEDEX CORP</b> → Credencial: <code>EJ: CRED-FDX-....</code> · Clave: <code>....</code>
+          • <b>NET COURIER</b> → Credencial: <code>CRED-NET-01</code> · Clave: <code>1234</code><br/>
+          • <b>DHL EXPRESS</b> → Credencial: <code>CRED-DHL-02</code> · Clave: <code>1234</code><br/>
+          • <b>FEDEX CORP</b> → Credencial: <code>CRED-FDX-03</code> · Clave: <code>1234</code>
         </div>
       </div>
 
@@ -913,10 +933,24 @@
             <div class="accordion-body hidden" id="body_secConsChat">
               <div class="card-sub" style="margin-top:0;">
                 <div class="flex-row" style="justify-content:space-between; align-items:center;">
-                  <span style="font-size:var(--fs-label); color:var(--text-muted);">Sincronizado en local · Indicador Leído / No Leído</span>
-                  <button type="button" class="btn btn-sky btn-sm" id="btnToggleChatConsignatario" onclick="toggleChatConsignatarioPanel()">
-                    💬 Abrir Chat
-                  </button>
+                  <span style="font-size:var(--fs-label); color:var(--text-muted);">Sincronizado en local y Supabase · Indicador Leído / No Leído</span>
+                  <div class="flex-row">
+                    <button type="button" class="btn btn-ghost btn-sm" id="btnToggleSelectConsChat" onclick="toggleSelectChatConsignatario()">
+                      ☑️ Seleccionar
+                    </button>
+                    <button type="button" class="btn btn-sky btn-sm" id="btnToggleChatConsignatario" onclick="toggleChatConsignatarioPanel()">
+                      💬 Abrir Chat
+                    </button>
+                  </div>
+                </div>
+
+                <div id="consignatarioSelectBar" class="chat-select-bar hidden">
+                  <span id="lblConsChatSelectedCount" style="font-size:var(--fs-label); color:#fecaca; font-weight:700;">0 mensaje(s) seleccionado(s)</span>
+                  <div class="flex-row">
+                    <button type="button" class="btn btn-ghost btn-sm" onclick="seleccionarTodosChatConsignatario()">Todos</button>
+                    <button type="button" class="btn btn-danger btn-sm" id="btnBorrarSelConsChat" onclick="borrarSeleccionadosChatConsignatario()" disabled>🗑️ Borrar seleccionados</button>
+                    <button type="button" class="btn btn-ghost btn-sm" onclick="cancelarSeleccionChatConsignatario()">Cancelar</button>
+                  </div>
                 </div>
 
                 <div id="consignatarioChatDrawer" class="chat-drawer hidden" onclick="marcarLeidosParaConsignatarioActivo()">
@@ -1309,8 +1343,57 @@
                 <div class="card-sub" style="margin-top:0;">
                   <div class="flex-row" style="justify-content:space-between; margin-bottom:6px;">
                     <strong id="lblHiloActivoAdmin" style="font-size:var(--fs-h3); color:var(--lime-bright);">Seleccioná una conversación</strong>
-                    <span id="lblEstadoHiloAdmin" style="font-size:var(--fs-label); color:var(--text-muted);"></span>
+                    <div class="flex-row">
+                      <span id="lblEstadoHiloAdmin" style="font-size:var(--fs-label); color:var(--text-muted);"></span>
+                      <button type="button" class="btn btn-ghost btn-sm" id="btnToggleSelectAdminChat" onclick="toggleSelectChatAdmin()">
+                        ☑️ Seleccionar
+                      </button>
+                      <button type="button" class="btn btn-danger btn-sm hidden" id="btnToggleDepurarChatsProg" onclick="toggleDepurarChatsPanel()">
+                        🧹 Depurar chats
+                      </button>
+                    </div>
                   </div>
+
+                  <div id="adminChatSelectBar" class="chat-select-bar hidden">
+                    <span id="lblAdminChatSelectedCount" style="font-size:var(--fs-label); color:#fecaca; font-weight:700;">0 mensaje(s) seleccionado(s)</span>
+                    <div class="flex-row">
+                      <button type="button" class="btn btn-ghost btn-sm" onclick="seleccionarTodosChatAdmin()">Todos del hilo</button>
+                      <button type="button" class="btn btn-danger btn-sm" id="btnBorrarSelAdminChat" onclick="borrarSeleccionadosChatAdmin()" disabled>🗑️ Borrar seleccionados</button>
+                      <button type="button" class="btn btn-ghost btn-sm" onclick="cancelarSeleccionChatAdmin()">Cancelar</button>
+                    </div>
+                  </div>
+
+                  <div id="adminDepurarChatsPanel" class="depurar-panel hidden">
+                    <div class="flex-row" style="justify-content:space-between; margin-bottom:8px;">
+                      <strong style="font-size:var(--fs-sub); color:#fca5a5;">🧹 Depuración de Mensajes en Supabase (Solo Programador)</strong>
+                      <button type="button" class="btn btn-ghost btn-sm" onclick="toggleDepurarChatsPanel(false)">✕ Cerrar</button>
+                    </div>
+                    <div class="grid-form">
+                      <div>
+                        <label for="depurarDiasInput">Antigüedad mínima (días)</label>
+                        <select id="depurarDiasInput" onchange="actualizarPreviewDepurarChats()">
+                          <option value="7">Más de 7 días</option>
+                          <option value="15">Más de 15 días</option>
+                          <option value="30" selected>Más de 30 días</option>
+                          <option value="60">Más de 60 días</option>
+                          <option value="90">Más de 90 días</option>
+                        </select>
+                      </div>
+                      <div style="display:flex; align-items:flex-end; padding-bottom:6px;">
+                        <label style="display:flex; gap:8px; align-items:center; margin:0; cursor:pointer;">
+                          <input type="checkbox" id="depurarIncluirDemoChk" onchange="actualizarPreviewDepurarChats()" />
+                          <span>Incluir mensajes de prueba (<code>msg_demo_%</code>)</span>
+                        </label>
+                      </div>
+                    </div>
+                    <div class="flex-row" style="margin-top:10px; justify-content:space-between; align-items:center;">
+                      <span id="lblPreviewDepurarChats" style="font-size:var(--fs-label); color:#fecaca;">Calculando coincidencias locales...</span>
+                      <button type="button" class="btn btn-danger btn-sm" onclick="ejecutarDepurarChatsProgramador()">
+                        ⚠️ Ejecutar depuración en Supabase
+                      </button>
+                    </div>
+                  </div>
+
                   <div id="mensajesHiloAdmin" class="chat-box"></div>
                   <div class="grid-form" style="margin-top:10px;">
                     <div>
@@ -2017,13 +2100,13 @@ const STORAGE_KEY = 'courier_tca_app_state_v12';
 
 /* ===== Imagen del encabezado =====
    Hoy se toma de la carpeta local. Cuando la subas a Supabase (bucket público), reemplazá SOLO esta URL, por ejemplo:
-   'https://TU-PROYECTO.supabase.co/storage/v1/object/public/NOMBRE-BUCKET/logo-tca-cargas.jpg'
+   'https://TU-PROYECTO.supabase.co/storage/v1/object/public/NOMBRE-BUCKET/logo-tca-cargas_2.jpg'
    Si la imagen principal no carga, se prueban las alternativas locales y, si ninguna existe, se oculta el banner. */
-const HEADER_BANNER_URL = 'assets/img/logo-tca-cargas.jpg';
+const HEADER_BANNER_URL = 'assets/img/logo-tca-cargas_2.jpg';
 const HEADER_BANNER_FALLBACKS = [
+  'assets/img/logo-tca-cargas_2.jpg',
   'assets/img/logo-tca-cargas.jpg',
-  'assets/img/logo-tca-cargas.jpg',
-  'assets/img/logo-tca-cargas.jpg'
+  'assets/img/logo-tca-cargas 2.jpg'
 ];
 const FALLBACK_STORAGE_KEYS = ['courier_tca_app_state_v11', 'courier_tca_app_state_v10', 'courier_tca_app_state_v9'];
 const PROGRAMMER_ID = 'oscar_alfredo_benitez';
@@ -4285,6 +4368,248 @@ function enviarRespuestaAdminChat() {
   actualizarBadgesGlobalesChat();
 }
 
+
+/* ================= BORRADO POR SELECCIÓN (POR ROL) Y DEPURACIÓN DE CHATS ================= */
+const chatDeleteUiState = {
+  consSelectMode: false,
+  consSelectedIds: new Set(),
+  adminSelectMode: false,
+  adminSelectedIds: new Set(),
+  depurarOpen: false
+};
+
+function esMensajeOcultoParaRol(m, rol) {
+  if (!m) return false;
+  if (rol === 'CONSIGNATARIO') {
+    return Boolean(m.hiddenForConsignee || m.hidden_for_consignee || m.deleted_at);
+  }
+  return Boolean(m.hiddenForAdmin || m.hidden_for_admin || m.deleted_at);
+}
+
+function toggleSelectChatConsignatario(forceState) {
+  chatDeleteUiState.consSelectMode = typeof forceState === 'boolean' ? forceState : !chatDeleteUiState.consSelectMode;
+  if (!chatDeleteUiState.consSelectMode) chatDeleteUiState.consSelectedIds.clear();
+  renderConsignatarioView();
+}
+
+function cancelarSeleccionChatConsignatario() {
+  chatDeleteUiState.consSelectMode = false;
+  chatDeleteUiState.consSelectedIds.clear();
+  renderConsignatarioView();
+}
+
+function toggleMensajeSeleccionCons(msgId) {
+  if (!msgId) return;
+  if (chatDeleteUiState.consSelectedIds.has(msgId)) chatDeleteUiState.consSelectedIds.delete(msgId);
+  else chatDeleteUiState.consSelectedIds.add(msgId);
+  renderConsignatarioView();
+}
+
+function seleccionarTodosChatConsignatario() {
+  const key = state.consignatarioSessionKey;
+  if (!key) return;
+  const visibles = (state.consultasConsignatario || []).filter(m =>
+    m.consignatarioKey === key && !esMensajeOcultoParaRol(m, 'CONSIGNATARIO')
+  );
+  visibles.forEach(m => chatDeleteUiState.consSelectedIds.add(m.id));
+  renderConsignatarioView();
+}
+
+async function persistirOcultadoMensajesSupabase(ids, rol) {
+  const client = typeof getSupabaseClient === 'function' ? getSupabaseClient() : null;
+  if (!client || !Array.isArray(ids) || !ids.length) return;
+  const patch = rol === 'CONSIGNATARIO'
+    ? { hidden_for_consignee: true, updated_at: new Date().toISOString() }
+    : { hidden_for_admin: true, updated_at: new Date().toISOString() };
+
+  const { error } = await client
+    .from('consultas_consignatario')
+    .update(patch)
+    .in('id', ids);
+
+  if (error) {
+    console.warn('[Supabase] Error al ocultar mensajes seleccionados:', error);
+    throw error;
+  }
+
+  for (const msgId of ids) {
+    const localMsg = (state.consultasConsignatario || []).find(x => x.id === msgId);
+    if (!localMsg) continue;
+    const updatedData = {
+      ...localMsg,
+      hiddenForConsignee: rol === 'CONSIGNATARIO' ? true : Boolean(localMsg.hiddenForConsignee),
+      hiddenForAdmin: rol === 'ADMIN' ? true : Boolean(localMsg.hiddenForAdmin)
+    };
+    await client.from('consultas_consignatario').upsert({
+      id: msgId,
+      data: updatedData,
+      hidden_for_consignee: updatedData.hiddenForConsignee,
+      hidden_for_admin: updatedData.hiddenForAdmin,
+      updated_at: new Date().toISOString()
+    }, { onConflict: 'id' });
+  }
+}
+
+async function borrarSeleccionadosChatConsignatario() {
+  const ids = [...chatDeleteUiState.consSelectedIds];
+  if (!ids.length) return;
+  if (!confirm(`¿Ocultar/borrar ${ids.length} mensaje(s) seleccionado(s) de tu vista de Consignatario?`)) return;
+
+  (state.consultasConsignatario || []).forEach(m => {
+    if (ids.includes(m.id)) {
+      m.hiddenForConsignee = true;
+      m.hidden_for_consignee = true;
+    }
+  });
+
+  chatDeleteUiState.consSelectedIds.clear();
+  chatDeleteUiState.consSelectMode = false;
+  saveState();
+  renderConsignatarioView();
+  if (hasValidAdminSession()) renderChatAdmin();
+
+  try {
+    await persistirOcultadoMensajesSupabase(ids, 'CONSIGNATARIO');
+  } catch (_) {
+    alert('Se ocultó en tu sesión local, pero hubo un aviso al sincronizar con Supabase.');
+  }
+}
+
+function toggleSelectChatAdmin(forceState) {
+  if (!hasValidAdminSession()) return;
+  chatDeleteUiState.adminSelectMode = typeof forceState === 'boolean' ? forceState : !chatDeleteUiState.adminSelectMode;
+  if (!chatDeleteUiState.adminSelectMode) chatDeleteUiState.adminSelectedIds.clear();
+  renderChatAdmin();
+}
+
+function cancelarSeleccionChatAdmin() {
+  chatDeleteUiState.adminSelectMode = false;
+  chatDeleteUiState.adminSelectedIds.clear();
+  renderChatAdmin();
+}
+
+function toggleMensajeSeleccionAdmin(msgId) {
+  if (!msgId) return;
+  if (chatDeleteUiState.adminSelectedIds.has(msgId)) chatDeleteUiState.adminSelectedIds.delete(msgId);
+  else chatDeleteUiState.adminSelectedIds.add(msgId);
+  renderChatAdmin();
+}
+
+function seleccionarTodosChatAdmin() {
+  const activeKey = state.adminActiveChatKey;
+  if (!activeKey) return;
+  const visibles = (state.consultasConsignatario || []).filter(m =>
+    m.consignatarioKey === activeKey && !esMensajeOcultoParaRol(m, 'ADMIN')
+  );
+  visibles.forEach(m => chatDeleteUiState.adminSelectedIds.add(m.id));
+  renderChatAdmin();
+}
+
+async function borrarSeleccionadosChatAdmin() {
+  if (!hasValidAdminSession()) return;
+  const ids = [...chatDeleteUiState.adminSelectedIds];
+  if (!ids.length) return;
+  if (!confirm(`¿Ocultar/borrar ${ids.length} mensaje(s) seleccionado(s) de la vista de TCA Admin?`)) return;
+
+  (state.consultasConsignatario || []).forEach(m => {
+    if (ids.includes(m.id)) {
+      m.hiddenForAdmin = true;
+      m.hidden_for_admin = true;
+    }
+  });
+
+  chatDeleteUiState.adminSelectedIds.clear();
+  chatDeleteUiState.adminSelectMode = false;
+  saveState();
+  renderChatAdmin();
+  renderConsignatarioView();
+
+  try {
+    await persistirOcultadoMensajesSupabase(ids, 'ADMIN');
+  } catch (_) {
+    alert('Se ocultó en tu sesión local, pero hubo un aviso al sincronizar con Supabase.');
+  }
+}
+
+function toggleDepurarChatsPanel(forceState) {
+  if (!isProgrammerSession()) {
+    alert(`⛔ Solo ${PROGRAMMER_NAME} (PROGRAMADOR) puede acceder a la depuración de chats.`);
+    return;
+  }
+  chatDeleteUiState.depurarOpen = typeof forceState === 'boolean' ? forceState : !chatDeleteUiState.depurarOpen;
+  const panel = document.getElementById('adminDepurarChatsPanel');
+  if (panel) panel.classList.toggle('hidden', !chatDeleteUiState.depurarOpen);
+  if (chatDeleteUiState.depurarOpen) actualizarPreviewDepurarChats();
+}
+
+function calcularCandidatosDepuracionLocal(dias, incluirDemo) {
+  const cutoffMs = Date.now() - (Math.max(1, Number(dias) || 30) * 86400000);
+  return (state.consultasConsignatario || []).filter(m => {
+    const ts = Number(m.timestamp) || 0;
+    const esAntiguo = ts > 0 && ts < cutoffMs;
+    const esDemo = Boolean(incluirDemo && String(m.id || '').startsWith('msg_demo_'));
+    return esAntiguo || esDemo;
+  });
+}
+
+function actualizarPreviewDepurarChats() {
+  const lbl = document.getElementById('lblPreviewDepurarChats');
+  if (!lbl) return;
+  const dias = Number(document.getElementById('depurarDiasInput')?.value || 30);
+  const incluirDemo = Boolean(document.getElementById('depurarIncluirDemoChk')?.checked);
+  const candidatos = calcularCandidatosDepuracionLocal(dias, incluirDemo);
+  lbl.textContent = `Coincidencias estimadas en estado actual: ${candidatos.length} mensaje(s) (criterio: >${dias} días${incluirDemo ? ' o msg_demo_%' : ''}).`;
+}
+
+async function ejecutarDepurarChatsProgramador() {
+  if (!isProgrammerSession()) {
+    alert(`⛔ Solo ${PROGRAMMER_NAME} (PROGRAMADOR) puede ejecutar depurar_mensajes_chat.`);
+    return;
+  }
+  const dias = Math.max(1, parseInt(document.getElementById('depurarDiasInput')?.value || '30', 10) || 30);
+  const incluirDemo = Boolean(document.getElementById('depurarIncluirDemoChk')?.checked);
+  const candidatos = calcularCandidatosDepuracionLocal(dias, incluirDemo);
+
+  const ok = confirm(
+    `⚠️ DEPURACIÓN DEFINITIVA EN SUPABASE\n\n` +
+    `Función: depurar_mensajes_chat(p_dias => ${dias}, p_incluir_demo => ${incluirDemo})\n` +
+    `Coincidencias locales detectadas: ${candidatos.length} mensaje(s)\n\n` +
+    `Esta acción elimina filas de forma permanente en public.consultas_consignatario. ¿Deseás continuar?`
+  );
+  if (!ok) return;
+
+  const client = typeof getSupabaseClient === 'function' ? getSupabaseClient() : null;
+  let borradosTotal = 0;
+
+  if (client) {
+    const { data, error } = await client.rpc('depurar_mensajes_chat', {
+      p_dias: dias,
+      p_incluir_demo: incluirDemo
+    });
+    if (error) {
+      alert('❌ Error al ejecutar depurar_mensajes_chat en Supabase: ' + error.message);
+      return;
+    }
+    borradosTotal = typeof data === 'number' ? data : candidatos.length;
+  } else {
+    borradosTotal = candidatos.length;
+  }
+
+  const idsCandidatos = new Set(candidatos.map(c => c.id));
+  state.consultasConsignatario = (state.consultasConsignatario || []).filter(m => {
+    if (idsCandidatos.has(m.id)) return false;
+    if (incluirDemo && String(m.id || '').startsWith('msg_demo_')) return false;
+    return true;
+  });
+
+  if (typeof _originalSaveState === 'function') _originalSaveState();
+  else saveState();
+
+  renderAll();
+  actualizarPreviewDepurarChats();
+  alert(`🧹 Depuración completada. Registros eliminados en Supabase: ${borradosTotal}.`);
+}
+
 function renderChatAdmin() {
   if (!hasValidAdminSession()) return;
   actualizarEstadoAvisosChat();
@@ -4293,8 +4618,31 @@ function renderChatAdmin() {
     ...(state.consultasConsignatario || []).map(m => m.consignatarioKey)
   ]);
 
+  const btnDepurarProg = document.getElementById('btnToggleDepurarChatsProg');
+  const panelDepurarProg = document.getElementById('adminDepurarChatsPanel');
+  const esProg = isProgrammerSession();
+  if (btnDepurarProg) btnDepurarProg.classList.toggle('hidden', !esProg);
+  if (!esProg) {
+    chatDeleteUiState.depurarOpen = false;
+    if (panelDepurarProg) panelDepurarProg.classList.add('hidden');
+  } else if (panelDepurarProg) {
+    panelDepurarProg.classList.toggle('hidden', !chatDeleteUiState.depurarOpen);
+    if (chatDeleteUiState.depurarOpen) actualizarPreviewDepurarChats();
+  }
+
+  const btnSelAdm = document.getElementById('btnToggleSelectAdminChat');
+  const selBarAdm = document.getElementById('adminChatSelectBar');
+  const lblSelAdm = document.getElementById('lblAdminChatSelectedCount');
+  const btnBorrarAdm = document.getElementById('btnBorrarSelAdminChat');
+  if (btnSelAdm) btnSelAdm.classList.toggle('active', chatDeleteUiState.adminSelectMode);
+  if (selBarAdm) selBarAdm.classList.toggle('hidden', !chatDeleteUiState.adminSelectMode);
+  if (lblSelAdm) lblSelAdm.textContent = `${chatDeleteUiState.adminSelectedIds.size} mensaje(s) seleccionado(s)`;
+  if (btnBorrarAdm) btnBorrarAdm.disabled = chatDeleteUiState.adminSelectedIds.size === 0;
+
   const conversaciones = [...keysSet].map(k => {
-    const msgs = (state.consultasConsignatario || []).filter(m => m.consignatarioKey === k);
+    const msgs = (state.consultasConsignatario || []).filter(m =>
+      m.consignatarioKey === k && !esMensajeOcultoParaRol(m, 'ADMIN')
+    );
     const lastMsg = msgs.length ? msgs[msgs.length - 1] : null;
     const unreadCount = contarNoLeidosAdminPorCuenta(k);
     return {
@@ -4361,13 +4709,18 @@ function renderChatAdmin() {
   hiloBox.innerHTML = activeConv.msgs.length
     ? activeConv.msgs.map(m => {
         const esAdmin = m.remitenteTipo === 'ADMIN';
+        const isSel = chatDeleteUiState.adminSelectedIds.has(m.id);
         const estadoLecturaHtml = esAdmin
           ? (m.leidoPorConsignatario ? `<span class="read-tick">✓✓ Leído por consignatario</span>` : `<span class="unread-dot">• Enviado / No leído</span>`)
           : (m.leidoPorAdmin ? `<span class="read-tick">✓✓ Leído</span>` : `<span class="unread-dot">• No leído</span>`);
+        const chkHtml = chatDeleteUiState.adminSelectMode
+          ? `<input type="checkbox" class="chat-msg-check" ${isSel ? 'checked' : ''} onclick="event.stopPropagation(); toggleMensajeSeleccionAdmin('${m.id}')" />`
+          : '';
         return `
-          <div class="chat-bubble ${esAdmin ? 'outgoing' : 'incoming'}">
+          <div class="chat-bubble ${esAdmin ? 'outgoing' : 'incoming'} ${chatDeleteUiState.adminSelectMode ? 'selectable' : ''} ${isSel ? 'selected-for-delete' : ''}" ${chatDeleteUiState.adminSelectMode ? `onclick="event.stopPropagation(); toggleMensajeSeleccionAdmin('${m.id}')"` : ''}>
             <div class="chat-bubble-head">
               <span style="display:inline-flex; align-items:center; gap:6px;">
+                ${chkHtml}
                 <img src="${DEFAULT_AVATAR_SRC}" alt="${m.autor}" class="avatar-mini" onerror="this.style.display='none'" />
                 <span>${m.autor} · Ref: ${m.referencia}</span>
               </span>
@@ -4378,7 +4731,7 @@ function renderChatAdmin() {
           </div>
         `;
       }).join('')
-    : `<div class="empty-box">Todavía no hay mensajes en este hilo. Podés iniciar el contacto.</div>`;
+    : `<div class="empty-box">Todavía no hay mensajes visibles en este hilo. Podés iniciar el contacto.</div>`;
 }
 
 /* ================= VISTA 1: CONSIGNATARIOS ================= */
@@ -4631,18 +4984,34 @@ function renderConsignatarioView() {
     ? gF3.map(g => renderCardConsignatario(g)).join('')
     : `<div class="empty-box">No tenés guías finalizadas o liberadas para <b>${activeName}</b>.</div>`;
 
-  const misMensajes = (state.consultasConsignatario || []).filter(m => m.consignatarioKey === key);
+  const misMensajes = (state.consultasConsignatario || []).filter(m =>
+    m.consignatarioKey === key && !esMensajeOcultoParaRol(m, 'CONSIGNATARIO')
+  );
+  const selBarCons = document.getElementById('consignatarioSelectBar');
+  const btnSelCons = document.getElementById('btnToggleSelectConsChat');
+  const lblSelCons = document.getElementById('lblConsChatSelectedCount');
+  const btnBorrarCons = document.getElementById('btnBorrarSelConsChat');
+  if (btnSelCons) btnSelCons.classList.toggle('active', chatDeleteUiState.consSelectMode);
+  if (selBarCons) selBarCons.classList.toggle('hidden', !chatDeleteUiState.consSelectMode);
+  if (lblSelCons) lblSelCons.textContent = `${chatDeleteUiState.consSelectedIds.size} mensaje(s) seleccionado(s)`;
+  if (btnBorrarCons) btnBorrarCons.disabled = chatDeleteUiState.consSelectedIds.size === 0;
+
   const chatCont = document.getElementById('listaConsultasConsignatario');
   chatCont.innerHTML = misMensajes.length
     ? misMensajes.map(m => {
         const esMio = m.remitenteTipo === 'CONSIGNATARIO';
+        const isSel = chatDeleteUiState.consSelectedIds.has(m.id);
         const estadoTxt = esMio
           ? (m.leidoPorAdmin ? `<span class="read-tick">✓✓ Leído por TCA Admin</span>` : `<span class="unread-dot">• No leído por Admin</span>`)
           : (m.leidoPorConsignatario ? `<span class="read-tick">✓✓ Leído</span>` : `<span class="unread-dot">• Nuevo</span>`);
+        const chkHtml = chatDeleteUiState.consSelectMode
+          ? `<input type="checkbox" class="chat-msg-check" ${isSel ? 'checked' : ''} onclick="event.stopPropagation(); toggleMensajeSeleccionCons('${m.id}')" />`
+          : '';
         return `
-          <div class="chat-bubble ${esMio ? 'outgoing' : 'incoming'}">
+          <div class="chat-bubble ${esMio ? 'outgoing' : 'incoming'} ${chatDeleteUiState.consSelectMode ? 'selectable' : ''} ${isSel ? 'selected-for-delete' : ''}" ${chatDeleteUiState.consSelectMode ? `onclick="event.stopPropagation(); toggleMensajeSeleccionCons('${m.id}')"` : ''}>
             <div class="chat-bubble-head">
               <span style="display:inline-flex; align-items:center; gap:6px;">
+                ${chkHtml}
                 <img src="${DEFAULT_AVATAR_SRC}" alt="${m.autor}" class="avatar-mini" onerror="this.style.display='none'" />
                 <span>${m.autor} · Ref: ${m.referencia}</span>
               </span>
@@ -4653,7 +5022,7 @@ function renderConsignatarioView() {
           </div>
         `;
       }).join('')
-    : `<div class="empty-box">Todavía no hay mensajes en este chat para <b>${activeName}</b>.</div>`;
+    : `<div class="empty-box">Todavía no hay mensajes visibles en este chat para <b>${activeName}</b>.</div>`;
 
   applyConsignatarioLayoutState();
   applyConsignatarioChatState();
@@ -6558,7 +6927,21 @@ async function pushStateToSupabase() {
     upsertMapRows(client, 'boxes', state.boxes || {}, 'nombre'),
     upsertMapRows(client, 'sectors', state.sectors || {}, 'nombre'),
     upsertCollectionRows(client, 'credenciales_consignatarios', state.credencialesPool || [], 'id'),
-    upsertCollectionRows(client, 'consultas_consignatario', state.consultasConsignatario || [], 'id'),
+    await (async () => {
+      const rows = (state.consultasConsignatario || [])
+        .filter(item => item && item.id)
+        .map(item => ({
+          id: String(item.id),
+          data: item,
+          hidden_for_consignee: Boolean(item.hiddenForConsignee || item.hidden_for_consignee),
+          hidden_for_admin: Boolean(item.hiddenForAdmin || item.hidden_for_admin),
+          updated_at: new Date().toISOString()
+        }));
+      if (rows.length) {
+        const { error } = await client.from('consultas_consignatario').upsert(rows, { onConflict: 'id' });
+        if (error) throw error;
+      }
+    })(),
     upsertCollectionRows(client, 'libro_comentarios', state.libroComentarios || [], 'id'),
     upsertMapRows(client, 'consignatario_users', state.consignatarioUsers || {}, 'key'),
     upsertMapRows(client, 'admin_profiles', state.adminProfiles || {}, 'id'),
@@ -6597,7 +6980,7 @@ async function pullStateFromSupabase() {
     client.from('boxes').select('data'),
     client.from('sectors').select('data'),
     client.from('credenciales_consignatarios').select('data'),
-    client.from('consultas_consignatario').select('data'),
+    client.from('consultas_consignatario').select('id, data, hidden_for_consignee, hidden_for_admin'),
     client.from('libro_comentarios').select('data'),
     client.from('consignatario_users').select('data'),
     client.from('admin_profiles').select('data'),
@@ -6648,8 +7031,16 @@ async function pullStateFromSupabase() {
       );
     }
 
-    if (Array.isArray(msgsRes.data) && msgsRes.data.length) {
-      state.consultasConsignatario = msgsRes.data.map(r => r.data).filter(Boolean);
+    if (Array.isArray(msgsRes.data)) {
+      state.consultasConsignatario = msgsRes.data.map(r => {
+        const d = r.data || {};
+        return {
+          ...d,
+          id: d.id || r.id,
+          hiddenForConsignee: Boolean(d.hiddenForConsignee || r.hidden_for_consignee),
+          hiddenForAdmin: Boolean(d.hiddenForAdmin || r.hidden_for_admin)
+        };
+      }).filter(x => x && x.id);
     }
 
     if (Array.isArray(sugRes.data) && sugRes.data.length) {
