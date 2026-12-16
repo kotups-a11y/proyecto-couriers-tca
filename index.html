@@ -2017,13 +2017,13 @@ const STORAGE_KEY = 'courier_tca_app_state_v12';
 
 /* ===== Imagen del encabezado =====
    Hoy se toma de la carpeta local. Cuando la subas a Supabase (bucket público), reemplazá SOLO esta URL, por ejemplo:
-   'https://TU-PROYECTO.supabase.co/storage/v1/object/public/NOMBRE-BUCKET/logo-tca-cargas_2.jpg'
+   'https://TU-PROYECTO.supabase.co/storage/v1/object/public/NOMBRE-BUCKET/logo-tca-cargas.jpg'
    Si la imagen principal no carga, se prueban las alternativas locales y, si ninguna existe, se oculta el banner. */
-const HEADER_BANNER_URL = 'assets/img/logo-tca-cargas_2.jpg';
+const HEADER_BANNER_URL = 'assets/img/logo-tca-cargas.jpg';
 const HEADER_BANNER_FALLBACKS = [
-  'assets/img/logo-tca-cargas_2.jpg',
   'assets/img/logo-tca-cargas.jpg',
-  'assets/img/logo-tca-cargas 2.jpg'
+  'assets/img/logo-tca-cargas.jpg',
+  'assets/img/logo-tca-cargas.jpg'
 ];
 const FALLBACK_STORAGE_KEYS = ['courier_tca_app_state_v11', 'courier_tca_app_state_v10', 'courier_tca_app_state_v9'];
 const PROGRAMMER_ID = 'oscar_alfredo_benitez';
