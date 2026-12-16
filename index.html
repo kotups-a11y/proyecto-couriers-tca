@@ -89,16 +89,16 @@
       animation: fadeSlideIn 0.28s var(--ease-smooth);
     }
     .brand-logo-full-box {
-      width: 100%; height: 82px;
+      width: 100%; height: clamp(96px, 11vw, 150px);
       display: flex; align-items: center; justify-content: center;
-      background: linear-gradient(135deg, #24303e 0%, #1b2430 100%);
-      padding: 8px 16px; border-radius: 10px;
+      background: linear-gradient(135deg, #0b1220 0%, #111a2e 100%);
+      padding: 0; border-radius: 10px;
       border: 1px solid rgba(148, 163, 184, 0.22);
       overflow: hidden;
     }
     .brand-logo-img {
-      width: 100%; max-width: 780px; height: 100%;
-      object-fit: contain; display: block;
+      width: 100%; height: 100%;
+      object-fit: cover; object-position: center 52%; display: block;
     }
     .topbar-title-box {
       display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;
@@ -519,7 +519,7 @@
       <img
         id="brandLogoImg"
         class="brand-logo-img"
-        src="assets/img/logo-tca-cargas.jpg"
+        src=""
         alt="Aeropuertos Argentina Cargas · Courier"
         onerror="handleLogoFallback(this)"
       />
@@ -2014,6 +2014,17 @@
 
 <script>
 const STORAGE_KEY = 'courier_tca_app_state_v12';
+
+/* ===== Imagen del encabezado =====
+   Hoy se toma de la carpeta local. Cuando la subas a Supabase (bucket público), reemplazá SOLO esta URL, por ejemplo:
+   'https://TU-PROYECTO.supabase.co/storage/v1/object/public/NOMBRE-BUCKET/logo-tca-cargas_2.jpg'
+   Si la imagen principal no carga, se prueban las alternativas locales y, si ninguna existe, se oculta el banner. */
+const HEADER_BANNER_URL = 'assets/img/logo-tca-cargas_2.jpg';
+const HEADER_BANNER_FALLBACKS = [
+  'assets/img/logo-tca-cargas_2.jpg',
+  'assets/img/logo-tca-cargas.jpg',
+  'assets/img/logo-tca-cargas 2.jpg'
+];
 const FALLBACK_STORAGE_KEYS = ['courier_tca_app_state_v11', 'courier_tca_app_state_v10', 'courier_tca_app_state_v9'];
 const PROGRAMMER_ID = 'oscar_alfredo_benitez';
 const PROGRAMMER_NAME = 'Oscar Alfredo Benítez';
@@ -2021,14 +2032,24 @@ const DEFAULT_AVATAR_SRC = 'assets/img/avatar-operador-default.jpg';
 
 function handleLogoFallback(imgEl) {
   if (!imgEl) return;
-  if (!imgEl.dataset.fallbackTried) {
-    imgEl.dataset.fallbackTried = '1';
-    imgEl.src = 'assets/img/logo-tca-cargas 2.jpg';
+  const idx = Number(imgEl.dataset.fallbackIdx || 0);
+  if (idx < HEADER_BANNER_FALLBACKS.length) {
+    imgEl.dataset.fallbackIdx = String(idx + 1);
+    imgEl.src = HEADER_BANNER_FALLBACKS[idx];
     return;
   }
   const box = document.getElementById('brandLogoBox');
   if (box) box.style.display = 'none';
 }
+
+(function initHeaderBanner() {
+  const aplicar = () => {
+    const img = document.getElementById('brandLogoImg');
+    if (img) img.src = HEADER_BANNER_URL;
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', aplicar);
+  else aplicar();
+})();
 
 function todayStr() {
   const d = new Date();
