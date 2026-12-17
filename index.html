@@ -108,6 +108,7 @@
     .brand { display: flex; flex-direction: column; gap: 2px; }
     .brand h1 { margin: 0; font-size: var(--fs-title); font-weight: 800; color: #ffffff; line-height: 1.25; }
     .brand span { font-size: var(--fs-label); color: var(--text-muted); font-weight: 500; }
+    .brand .sync-pill { cursor: pointer; font-weight: 700; margin-left: 10px; padding: 1px 8px; border: 1px solid #334155; border-radius: 999px; white-space: nowrap; }
 
     .nav-row {
       display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between;
@@ -547,7 +548,8 @@
     <div class="topbar-title-box">
       <div class="brand">
         <h1>Operaciones Courier 2026</h1>
-        <span id="lblSyncGlobal">Aeropuertos Argentina Cargas · Ezeiza / TCA / TUC · Modo Local (localStorage)</span>
+        <span id="lblSyncGlobal">Aeropuertos Argentina Cargas · Ezeiza / TCA / TUC</span>
+        <span id="syncPill" class="sync-pill" role="button" tabindex="0" onclick="abrirPanelSync()" onkeydown="if(event.key==='Enter')abrirPanelSync()">⚪ Modo local</span>
       </div>
       <div class="flex-row" id="topbarRightStatus"></div>
     </div>
@@ -6642,371 +6644,439 @@ function renderAll() {
 
 
 /* ===================================================================== */
-/* CAPA DE SINCRONIZACIÓN SUPABASE (public.guias + consultas_consignatario) */
+/* CAPA DE SINCRONIZACIÓN SUPABASE v2                                    */
+/* guias + consultas_consignatario (fusión por campo, 3 vías)            */
+/* app_state (perfiles, consignatarios, credenciales, boxes, sectores,   */
+/*   sugerencias, turnoSeq) con control de versión (rev) optimista       */
 /* ===================================================================== */
 const SUPABASE_CONFIG_KEY = 'courier_tca_supabase_cfg_v1';
 const DEFAULT_SUPABASE_URL = window.SUPABASE_URL || 'https://fuzgwrjqnbpljbryswyp.supabase.co';
-const DEFAULT_SUPABASE_ANON_KEY = window.SUPABASE_ANON_KEY || '';
+/* ▼▼ PEGÁ ACÁ la clave pública (anon "eyJ..." o publishable "sb_publishable_...") para que TODOS los dispositivos la tengan.
+      Nunca uses la service_role / secret key en el navegador. También se puede cargar desde el indicador de sincronía del encabezado. */
+const DEFAULT_SUPABASE_ANON_KEY = window.SUPABASE_ANON_KEY || 'sb_publishable_xXmqVS01bcZ-Orhkqq_wkA_6CHmTsOi';
+const SYNC_META_KEY = 'courier_tca_sync_meta_v2';
+const SYNC_POLL_MS = 20000, SYNC_FULL_MS = 120000, SYNC_OVERLAP_MS = 60000;
 
-let _supabaseClient = null;
-let _supabaseRealtimeChannel = null;
-let _supabaseSyncEnCurso = false;
+let _supabaseClient = null, _supabaseRealtimeChannel = null;
+let _syncBusy = false, _syncAgain = false, _syncTimer = null, _lastFull = 0, _lastSyncOk = 0, _lastSig = '', _syncEstado = 'local', _syncDet = '';
 
 function getSupabaseConfig() {
   try {
-    const saved = JSON.parse(localStorage.getItem(SUPABASE_CONFIG_KEY) || '{}');
-    return {
-      url: String(saved.url || DEFAULT_SUPABASE_URL || '').trim(),
-      anonKey: String(saved.anonKey || DEFAULT_SUPABASE_ANON_KEY || '').trim()
-    };
-  } catch (_) {
-    return { url: DEFAULT_SUPABASE_URL, anonKey: DEFAULT_SUPABASE_ANON_KEY };
-  }
+    const s = JSON.parse(localStorage.getItem(SUPABASE_CONFIG_KEY) || '{}');
+    return { url: String(s.url || DEFAULT_SUPABASE_URL || '').trim(), anonKey: String(s.anonKey || DEFAULT_SUPABASE_ANON_KEY || '').trim() };
+  } catch (_) { return { url: DEFAULT_SUPABASE_URL, anonKey: DEFAULT_SUPABASE_ANON_KEY }; }
 }
-
 function setSupabaseConfig(url, anonKey) {
-  localStorage.setItem(SUPABASE_CONFIG_KEY, JSON.stringify({
-    url: String(url || '').trim(),
-    anonKey: String(anonKey || '').trim()
-  }));
-  _supabaseClient = null;
-  _supabaseRealtimeChannel = null;
+  localStorage.setItem(SUPABASE_CONFIG_KEY, JSON.stringify({ url: String(url || '').trim(), anonKey: String(anonKey || '').trim() }));
+  try { if (_supabaseClient && _supabaseRealtimeChannel) _supabaseClient.removeChannel(_supabaseRealtimeChannel); } catch (_) {}
+  _supabaseClient = null; _supabaseRealtimeChannel = null;
   return getSupabaseClient();
 }
-
 function getSupabaseClient() {
   if (_supabaseClient) return _supabaseClient;
   if (typeof window.supabase === 'undefined' || !window.supabase.createClient) return null;
   const cfg = getSupabaseConfig();
   if (!cfg.url || !cfg.anonKey) return null;
   try {
-    _supabaseClient = window.supabase.createClient(cfg.url, cfg.anonKey, {
-      auth: { persistSession: false, autoRefreshToken: false }
-    });
+    _supabaseClient = window.supabase.createClient(cfg.url, cfg.anonKey, { auth: { persistSession: false, autoRefreshToken: false } });
     return _supabaseClient;
-  } catch (err) {
-    console.warn('[Supabase] No se pudo inicializar el cliente:', err);
-    return null;
-  }
+  } catch (err) { console.warn('[Supabase] No se pudo inicializar el cliente:', err); return null; }
 }
 
-function actualizarIndicadorSync(texto, color) {
-  const el = document.getElementById('lblSyncGlobal');
-  if (!el) return;
-  el.textContent = texto;
-  if (color) el.style.color = color;
+/* ---------- Indicador de estado ---------- */
+const SYNC_UI = {
+  local: ['⚪', 'Modo local', '#94a3b8'], sync: ['🟡', 'Sincronizando…', '#facc15'], ok: ['🟢', 'Conectado', '#a3e635'],
+  offline: ['🟠', 'Sin conexión · cambios guardados en este equipo', '#fb923c'], error: ['🔴', 'Error de sincronía', '#f87171']
+};
+function setSync(estado, det) {
+  _syncEstado = estado; _syncDet = det || '';
+  const p = document.getElementById('syncPill'); if (!p) return;
+  const u = SYNC_UI[estado] || SYNC_UI.local;
+  let t = u[1];
+  if (estado === 'ok' && _lastSyncOk) t += ' · último sync ' + new Date(_lastSyncOk).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  p.textContent = u[0] + ' ' + t; p.style.color = u[2];
+  p.title = det || 'Clic para ver el detalle y configurar la conexión';
 }
+function actualizarIndicadorSync() { /* compatibilidad: el estado ahora lo maneja setSync() */ }
 
-/* ---- Mapeo exacto para public.guias ---- */
+/* ---------- Utilidades de fusión ---------- */
+const _j = v => JSON.stringify(v === undefined ? null : v);
+const _eq = (a, b) => _j(a) === _j(b);
+const _proj = (o, F) => { const r = {}; F.forEach(f => { r[f] = o[f]; }); return r; };
+function merge3(l, b, c, F) { // por campo: si solo cambió uno, gana el que cambió; si cambiaron ambos, gana la nube
+  const r = {};
+  F.forEach(f => { r[f] = _eq(l[f], b[f]) ? c[f] : (_eq(c[f], b[f]) ? l[f] : c[f]); });
+  return r;
+}
+let _meta = (() => { try { return JSON.parse(localStorage.getItem(SYNC_META_KEY) || '{}'); } catch (_) { return {}; } })();
+const metaT = n => _meta[n] || (_meta[n] = { base: {}, since: '' });
+function guardarMeta() { try { localStorage.setItem(SYNC_META_KEY, JSON.stringify(_meta)); } catch (_) {} }
+
+/* ---------- Mapeos ---------- */
+function msgToRow(msg) {
+  const nowIso = new Date().toISOString();
+  const hc = Boolean(msg.hiddenForConsignee || msg.hidden_for_consignee), ha = Boolean(msg.hiddenForAdmin || msg.hidden_for_admin);
+  return { id: msg.id, data: { ...msg, hiddenForConsignee: hc, hiddenForAdmin: ha, updated_at: nowIso },
+    hidden_for_consignee: hc, hidden_for_admin: ha, deleted_at: msg.deleted_at || null, updated_at: nowIso };
+}
 function guiaParaDb(g) {
   if (!g || !g.id) return null;
   return {
-    id: g.id,
-    turno: g.turno || '',
-    guia_hija: g.guiaHija || '',
-    consignatario: g.consignatario || '',
-    consignatario_key: g.consignatarioKey || normTenant(g.consignatario),
-    estado_guia: g.estadoGuia || 'CERRADA',
-    tipo: g.tipo || 'COURIER',
-    manifiesto: g.manifiesto || '',
-    bultos: Number(g.bultos) || 0,
-    peso: Number(g.peso) || 0,
-    lpns: Array.isArray(g.lpns) ? g.lpns : [],
-    origen: g.origen || '',
-    box: g.box || '',
-    box_anterior: g.boxAnterior || '',
-    operario: g.operario || '',
-    servicio_tomado: Boolean(g.servicioTomado),
-    modo_libre: Boolean(g.modoLibre),
-    fase: Number(g.fase) || 1,
-    espacio_liberado: Boolean(g.espacioLiberado),
-    problema_peso: Boolean(g.problemaPeso),
-    peso_balanza: Number(g.pesoBalanza) || 0,
-    tara: Number(g.tara) || 0,
-    peso_neto: Number(g.pesoNeto) || 0,
-    obs_peso: g.obsPeso || '',
-    ecommers_checked: Boolean(g.ecommersChecked),
-    fecha_hora_carga: g.fechaHoraCarga || '',
-    timestamp_carga: Number(g.timestampCarga) || Date.now(),
-    fecha_creacion: g.fechaCreacion || todayStr(),
-    fecha_actualizacion: g.fechaActualizacion || todayStr(),
-    fecha_ubicacion: g.fechaUbicacion || '',
-    fecha_hora_ubicacion: g.fechaHoraUbicacion || '',
-    fecha_liberacion: g.fechaLiberacion || '',
-    observacion: g.observacion || '',
+    id: g.id, turno: g.turno || '', guia_hija: g.guiaHija || '', consignatario: g.consignatario || '',
+    consignatario_key: g.consignatarioKey || normTenant(g.consignatario), estado_guia: g.estadoGuia || 'CERRADA',
+    tipo: g.tipo || 'COURIER', manifiesto: g.manifiesto || '', bultos: Number(g.bultos) || 0, peso: Number(g.peso) || 0,
+    lpns: Array.isArray(g.lpns) ? g.lpns : [], origen: g.origen || '', box: g.box || '', box_anterior: g.boxAnterior || '',
+    operario: g.operario || '', servicio_tomado: Boolean(g.servicioTomado), modo_libre: Boolean(g.modoLibre),
+    fase: Number(g.fase) || 1, espacio_liberado: Boolean(g.espacioLiberado), problema_peso: Boolean(g.problemaPeso),
+    peso_balanza: Number(g.pesoBalanza) || 0, tara: Number(g.tara) || 0, peso_neto: Number(g.pesoNeto) || 0,
+    obs_peso: g.obsPeso || '', ecommers_checked: Boolean(g.ecommersChecked), fecha_hora_carga: g.fechaHoraCarga || '',
+    timestamp_carga: Number(g.timestampCarga) || Date.now(), fecha_creacion: g.fechaCreacion || todayStr(),
+    fecha_actualizacion: g.fechaActualizacion || todayStr(), fecha_ubicacion: g.fechaUbicacion || '',
+    fecha_hora_ubicacion: g.fechaHoraUbicacion || '', fecha_liberacion: g.fechaLiberacion || '', observacion: g.observacion || '',
     updated_at: new Date().toISOString()
   };
 }
-
 function normalizarGuiaDesdeDb(row) {
   if (!row || !row.id) return null;
-  // Soporta tanto columnas planas de public.guias como payload opcional en row.data
   const d = (row.data && typeof row.data === 'object') ? row.data : row;
   const cons = row.consignatario ?? d.consignatario ?? '';
-  const consKey = row.consignatario_key ?? d.consignatarioKey ?? d.consignatario_key ?? normTenant(cons);
+  const P = (a, b, c) => row[a] ?? d[b] ?? d[c];
   return {
-    id: String(row.id),
-    turno: row.turno ?? d.turno ?? '',
-    guiaHija: row.guia_hija ?? d.guiaHija ?? d.guia_hija ?? '',
-    consignatario: cons,
-    consignatarioKey: consKey,
-    estadoGuia: row.estado_guia ?? d.estadoGuia ?? d.estado_guia ?? 'CERRADA',
-    tipo: row.tipo ?? d.tipo ?? 'COURIER',
-    manifiesto: row.manifiesto ?? d.manifiesto ?? '',
-    bultos: Number(row.bultos ?? d.bultos ?? 0) || 0,
-    peso: Number(row.peso ?? d.peso ?? 0) || 0,
-    lpns: Array.isArray(row.lpns ?? d.lpns) ? (row.lpns ?? d.lpns) : [],
-    origen: row.origen ?? d.origen ?? '',
-    box: row.box ?? d.box ?? '',
-    boxAnterior: row.box_anterior ?? d.boxAnterior ?? d.box_anterior ?? '',
-    operario: row.operario ?? d.operario ?? '',
-    servicioTomado: Boolean(row.servicio_tomado ?? d.servicioTomado ?? d.servicio_tomado),
-    modoLibre: Boolean(row.modo_libre ?? d.modoLibre ?? d.modo_libre),
-    fase: Number(row.fase ?? d.fase ?? 1) || 1,
-    espacioLiberado: Boolean(row.espacio_liberado ?? d.espacioLiberado ?? d.espacio_liberado),
-    problemaPeso: Boolean(row.problema_peso ?? d.problemaPeso ?? d.problema_peso),
-    pesoBalanza: Number(row.peso_balanza ?? d.pesoBalanza ?? d.peso_balanza ?? 0) || 0,
-    tara: Number(row.tara ?? d.tara ?? 0) || 0,
-    pesoNeto: Number(row.peso_neto ?? d.pesoNeto ?? d.peso_neto ?? 0) || 0,
-    obsPeso: row.obs_peso ?? d.obsPeso ?? d.obs_peso ?? '',
-    ecommersChecked: Boolean(row.ecommers_checked ?? d.ecommersChecked ?? d.ecommers_checked),
-    fechaHoraCarga: row.fecha_hora_carga ?? d.fechaHoraCarga ?? d.fecha_hora_carga ?? '',
-    timestampCarga: Number(row.timestamp_carga ?? d.timestampCarga ?? d.timestamp_carga ?? 0) || 0,
-    fechaCreacion: row.fecha_creacion ?? d.fechaCreacion ?? d.fecha_creacion ?? '',
-    fechaActualizacion: row.fecha_actualizacion ?? d.fechaActualizacion ?? d.fecha_actualizacion ?? '',
-    fechaUbicacion: row.fecha_ubicacion ?? d.fechaUbicacion ?? d.fecha_ubicacion ?? '',
-    fechaHoraUbicacion: row.fecha_hora_ubicacion ?? d.fechaHoraUbicacion ?? d.fecha_hora_ubicacion ?? '',
-    fechaLiberacion: row.fecha_liberacion ?? d.fechaLiberacion ?? d.fecha_liberacion ?? '',
-    observacion: row.observacion ?? d.observacion ?? '',
-    updatedAt: row.updated_at ?? d.updatedAt ?? ''
+    id: String(row.id), turno: row.turno ?? d.turno ?? '', guiaHija: P('guia_hija', 'guiaHija', 'guia_hija') ?? '',
+    consignatario: cons, consignatarioKey: P('consignatario_key', 'consignatarioKey', 'consignatario_key') ?? normTenant(cons),
+    estadoGuia: P('estado_guia', 'estadoGuia', 'estado_guia') ?? 'CERRADA', tipo: row.tipo ?? d.tipo ?? 'COURIER',
+    manifiesto: row.manifiesto ?? d.manifiesto ?? '', bultos: Number(row.bultos ?? d.bultos ?? 0) || 0,
+    peso: Number(row.peso ?? d.peso ?? 0) || 0, lpns: Array.isArray(row.lpns ?? d.lpns) ? (row.lpns ?? d.lpns) : [],
+    origen: row.origen ?? d.origen ?? '', box: row.box ?? d.box ?? '', boxAnterior: P('box_anterior', 'boxAnterior', 'box_anterior') ?? '',
+    operario: row.operario ?? d.operario ?? '', servicioTomado: Boolean(P('servicio_tomado', 'servicioTomado', 'servicio_tomado')),
+    modoLibre: Boolean(P('modo_libre', 'modoLibre', 'modo_libre')), fase: Number(row.fase ?? d.fase ?? 1) || 1,
+    espacioLiberado: Boolean(P('espacio_liberado', 'espacioLiberado', 'espacio_liberado')),
+    problemaPeso: Boolean(P('problema_peso', 'problemaPeso', 'problema_peso')),
+    pesoBalanza: Number(P('peso_balanza', 'pesoBalanza', 'peso_balanza') ?? 0) || 0, tara: Number(row.tara ?? d.tara ?? 0) || 0,
+    pesoNeto: Number(P('peso_neto', 'pesoNeto', 'peso_neto') ?? 0) || 0, obsPeso: P('obs_peso', 'obsPeso', 'obs_peso') ?? '',
+    ecommersChecked: Boolean(P('ecommers_checked', 'ecommersChecked', 'ecommers_checked')),
+    fechaHoraCarga: P('fecha_hora_carga', 'fechaHoraCarga', 'fecha_hora_carga') ?? '',
+    timestampCarga: Number(P('timestamp_carga', 'timestampCarga', 'timestamp_carga') ?? 0) || 0,
+    fechaCreacion: P('fecha_creacion', 'fechaCreacion', 'fecha_creacion') ?? '',
+    fechaActualizacion: P('fecha_actualizacion', 'fechaActualizacion', 'fecha_actualizacion') ?? '',
+    fechaUbicacion: P('fecha_ubicacion', 'fechaUbicacion', 'fecha_ubicacion') ?? '',
+    fechaHoraUbicacion: P('fecha_hora_ubicacion', 'fechaHoraUbicacion', 'fecha_hora_ubicacion') ?? '',
+    fechaLiberacion: P('fecha_liberacion', 'fechaLiberacion', 'fecha_liberacion') ?? '',
+    observacion: row.observacion ?? d.observacion ?? '', updatedAt: row.updated_at ?? d.updatedAt ?? ''
   };
 }
-
-async function guardarGuiaEnSupabase(guia) {
-  const client = getSupabaseClient();
-  if (!client || !guia || !guia.id) return false;
-  const payload = guiaParaDb(guia);
-  if (!payload) return false;
-  try {
-    const { error } = await client
-      .from('guias')
-      .upsert(payload, { onConflict: 'id' });
-    if (error) {
-      console.warn('[Supabase] Error al guardar guía en public.guias:', error.message);
-      return false;
-    }
-    return true;
-  } catch (err) {
-    console.warn('[Supabase] Excepción al guardar guía:', err);
-    return false;
-  }
-}
-
-async function eliminarGuiaEnSupabase(id) {
-  const client = getSupabaseClient();
-  if (!client || !id) return false;
-  try {
-    const { error } = await client
-      .from('guias')
-      .delete()
-      .eq('id', id);
-    if (error) {
-      console.warn('[Supabase] Error al eliminar guía en public.guias:', error.message);
-      return false;
-    }
-    return true;
-  } catch (err) {
-    console.warn('[Supabase] Excepción al eliminar guía:', err);
-    return false;
-  }
-}
-
-/* ---- Mapeo unificado para public.consultas_consignatario ---- */
 function normalizarMensajeDesdeDb(row) {
   if (!row || !row.id) return null;
   const d = (row.data && typeof row.data === 'object') ? row.data : {};
-  const hiddenCons = Boolean(row.hidden_for_consignee || d.hiddenForConsignee || d.hidden_for_consignee);
-  const hiddenAdm = Boolean(row.hidden_for_admin || d.hiddenForAdmin || d.hidden_for_admin);
+  const hc = Boolean(row.hidden_for_consignee || d.hiddenForConsignee || d.hidden_for_consignee);
+  const ha = Boolean(row.hidden_for_admin || d.hiddenForAdmin || d.hidden_for_admin);
   return {
     id: String(row.id),
     consignatarioKey: d.consignatarioKey || d.consignatario_key || row.consignatario_key || normTenant(d.consignatario || row.consignatario || ''),
-    consignatario: d.consignatario || row.consignatario || '',
-    remitenteTipo: d.remitenteTipo || d.remitente_tipo || 'CONSIGNATARIO',
-    referencia: d.referencia || 'General',
-    autor: d.autor || '',
-    mensaje: d.mensaje || '',
-    fecha: d.fecha || '',
-    timestamp: Number(d.timestamp || 0) || 0,
-    leidoPorAdmin: Boolean(d.leidoPorAdmin ?? d.leido_por_admin),
+    consignatario: d.consignatario || row.consignatario || '', remitenteTipo: d.remitenteTipo || d.remitente_tipo || 'CONSIGNATARIO',
+    referencia: d.referencia || 'General', autor: d.autor || '', mensaje: d.mensaje || '', fecha: d.fecha || '',
+    timestamp: Number(d.timestamp || 0) || 0, leidoPorAdmin: Boolean(d.leidoPorAdmin ?? d.leido_por_admin),
     leidoPorConsignatario: Boolean(d.leidoPorConsignatario ?? d.leido_por_consignatario),
-    hiddenForConsignee: hiddenCons,
-    hidden_for_consignee: hiddenCons,
-    hiddenForAdmin: hiddenAdm,
-    hidden_for_admin: hiddenAdm,
-    deleted_at: row.deleted_at || d.deleted_at || null,
-    updated_at: row.updated_at || d.updated_at || null
+    hiddenForConsignee: hc, hidden_for_consignee: hc, hiddenForAdmin: ha, hidden_for_admin: ha,
+    deleted_at: row.deleted_at || d.deleted_at || null, updated_at: row.updated_at || d.updated_at || null
   };
 }
 
-async function guardarMensajeEnSupabase(msg) {
+const GUIAS_F = Object.keys(normalizarGuiaDesdeDb({ id: 'x' })).filter(k => k !== 'id' && k !== 'updatedAt');
+const MSG_F = Object.keys(normalizarMensajeDesdeDb({ id: 'x' })).filter(k => k !== 'id' && k !== 'updated_at');
+const MSG_OR = ['leidoPorAdmin', 'leidoPorConsignatario', 'hiddenForConsignee', 'hidden_for_consignee', 'hiddenForAdmin', 'hidden_for_admin'];
+
+const TABLAS = {
+  guias: {
+    t: 'guias', F: GUIAS_F, lista: () => state.guias, demo: id => /^g_demo_/.test(id),
+    set: v => { state.guias = v.sort((a, b) => (Number(b.timestampCarga) || 0) - (Number(a.timestampCarga) || 0)); },
+    fromRow: normalizarGuiaDesdeDb, canon: g => normalizarGuiaDesdeDb(guiaParaDb(g)), toRow: guiaParaDb,
+    post: (r) => { if (r.consignatarioKey && r.consignatario) state.consignatarios[r.consignatarioKey] = r.consignatario; }
+  },
+  msgs: {
+    t: 'consultas_consignatario', F: MSG_F, lista: () => state.consultasConsignatario, demo: id => /^msg_demo_/.test(id),
+    set: v => { state.consultasConsignatario = v.sort((a, b) => (Number(a.timestamp) || 0) - (Number(b.timestamp) || 0)); },
+    fromRow: normalizarMensajeDesdeDb, canon: m => normalizarMensajeDesdeDb(msgToRow(m)), toRow: msgToRow, or: MSG_OR
+  }
+};
+
+async function pg(q) { const r = await q; if (r.error) throw r.error; return r.data || []; }
+async function traerPag(client, t, cols, filtro) {
+  let out = [], from = 0;
+  for (;;) {
+    let q = client.from(t).select(cols); if (filtro) q = filtro(q);
+    const d = await pg(q.order('id').range(from, from + 999));
+    out = out.concat(d); if (d.length < 1000) break; from += 1000;
+  }
+  return out;
+}
+const _chunks = (arr, n) => { const o = []; for (let i = 0; i < arr.length; i += n) o.push(arr.slice(i, i + n)); return o; };
+
+/* ---------- Sincronización de una tabla (guias / mensajes) ---------- */
+async function syncTabla(client, cfg, completo) {
+  const M = metaT(cfg.t), base = M.base, F = cfg.F;
+  const loc = new Map((cfg.lista() || []).filter(x => x && x.id).map(x => [String(x.id), x]));
+  const sucios = new Set();
+  loc.forEach((l, id) => { if (cfg.demo(id)) return; const b = base[id]; if (!b || !_eq(_proj(cfg.canon(l), F), b)) sucios.add(id); });
+  Object.keys(base).forEach(id => { if (!loc.has(id)) sucios.add(id); });
+
+  // Cambios remotos desde la última lectura (con solape de seguridad)
+  const nube = new Map();
+  let maxMs = M.since ? Date.parse(M.since) : 0;
+  const desde = M.since ? new Date(Math.max(0, Date.parse(M.since) - SYNC_OVERLAP_MS)).toISOString() : '';
+  const inc = await traerPag(client, cfg.t, '*', q => (desde && !completo ? q.gt('updated_at', desde) : (desde ? q.gt('updated_at', desde) : q)));
+  inc.forEach(r => { nube.set(String(r.id), r); const ms = Date.parse(r.updated_at || ''); if (ms > maxMs) maxMs = ms; });
+
+  // Registros propios pendientes: se consultan por id para fusionar contra el estado real de la nube
+  const consultados = new Set();
+  for (const ch of _chunks([...sucios].filter(id => !nube.has(id)), 100)) {
+    const rows = await pg(client.from(cfg.t).select('*').in('id', ch));
+    rows.forEach(r => nube.set(String(r.id), r)); ch.forEach(id => consultados.add(id));
+  }
+  // Reconciliación completa de ids (detecta borrados hechos desde otros dispositivos)
+  let idsNube = null;
+  if (completo) {
+    idsNube = new Set((await traerPag(client, cfg.t, 'id')).map(r => String(r.id)));
+    if (idsNube.size === 0 && Object.keys(base).length > 0) throw new Error(`La nube devolvió 0 registros en ${cfg.t} (¿RLS o tabla vaciada?). No se borra nada local.`);
+  }
+  const ausente = id => !nube.has(id) && (consultados.has(id) || (idsNube && !idsNube.has(id)));
+
+  const salida = new Map(loc), push = [], dels = [], nuevos = [];
+  let cambioLocal = false;
+  const ids = new Set([...loc.keys(), ...nube.keys(), ...Object.keys(base)]);
+  ids.forEach(id => {
+    if (cfg.demo(id)) return;
+    const l = loc.get(id), b = base[id], r = nube.get(id);
+    const c = r ? cfg.fromRow(r) : null, cp = c && _proj(c, F), lp = l && _proj(cfg.canon(l), F);
+    if (l && c) {
+      let m = b ? merge3(lp, b, cp, F) : cp;
+      if (cfg.or) cfg.or.forEach(f => { if (l[f] || c[f]) m[f] = true; });
+      const res = { ...l, ...m, id };
+      if (!_eq(lp, m)) { salida.set(id, res); cambioLocal = true; if (cfg.post) cfg.post(res); }
+      if (!_eq(m, cp)) push.push({ id, row: cfg.toRow(res), val: _proj(cfg.canon(res), F) }); else base[id] = cp;
+    } else if (l && !c) {
+      if (!b) { push.push({ id, row: cfg.toRow(l), val: lp }); }
+      else if (ausente(id)) {
+        if (_eq(lp, b)) { salida.delete(id); delete base[id]; cambioLocal = true; }   // lo borraron en otro dispositivo
+        else push.push({ id, row: cfg.toRow(l), val: lp });                           // lo modifiqué yo: se conserva
+      }
+    } else if (!l && c) {
+      if (b && _eq(cp, b)) dels.push(id);                                               // lo borré yo: se borra en la nube
+      else { const res = { ...c, id }; salida.set(id, res); base[id] = cp; cambioLocal = true; nuevos.push(res); if (cfg.post) cfg.post(res); }
+    } else if (!l && !c && b && ausente(id)) delete base[id];
+  });
+
+  for (const ch of _chunks(push, 200)) {
+    await pg(client.from(cfg.t).upsert(ch.map(x => x.row), { onConflict: 'id' }));
+    ch.forEach(x => { base[x.id] = x.val; });
+  }
+  for (const ch of _chunks(dels, 100)) {
+    await pg(client.from(cfg.t).delete().in('id', ch));
+    ch.forEach(id => { delete base[id]; });
+  }
+  if (cambioLocal) cfg.set([...salida.values()]);
+  if (maxMs) M.since = new Date(maxMs).toISOString();
+  return { cambioLocal, nuevos, subidos: push.length + dels.length };
+}
+
+/* ---------- Sincronización de configuración compartida (app_state) ---------- */
+const SLICES = {
+  consignatarios: { k: 'obj', g: () => state.consignatarios, s: v => { state.consignatarios = v; } },
+  consignatarioUsers: { k: 'obj', g: () => state.consignatarioUsers, s: v => { state.consignatarioUsers = v; } },
+  adminProfiles: { k: 'obj', g: () => state.adminProfiles, s: v => { state.adminProfiles = enforceUniqueProgrammerRule(v); } },
+  boxes: { k: 'obj', g: () => state.boxes, s: v => { state.boxes = v; } },
+  sectors: { k: 'obj', g: () => state.sectors, s: v => { state.sectors = v; } },
+  credencialesPool: { k: 'arr', id: x => x.codigo, g: () => state.credencialesPool, s: v => { state.credencialesPool = v; } },
+  libroComentarios: { k: 'arr', id: x => x.id, g: () => state.libroComentarios, s: v => { state.libroComentarios = v.sort((a, b) => (Number(b.timestamp) || 0) - (Number(a.timestamp) || 0)); } },
+  turnoSeq: { k: 'num', g: () => ({ v: Number(state.turnoSeq) || 0 }), s: m => { state.turnoSeq = m.v; } }
+};
+function fm(l, b, c) {
+  if (!(l && c && typeof l === 'object' && typeof c === 'object' && !Array.isArray(l))) return c;
+  const bb = b && typeof b === 'object' ? b : {}, r = {};
+  new Set([...Object.keys(l), ...Object.keys(bb), ...Object.keys(c)]).forEach(f => { r[f] = _eq(l[f], bb[f]) ? c[f] : (_eq(c[f], bb[f]) ? l[f] : c[f]); });
+  return r;
+}
+function merge3map(L, B, C) {
+  const m = {};
+  new Set([...Object.keys(L), ...Object.keys(B), ...Object.keys(C)]).forEach(k => {
+    const hl = k in L, hb = k in B, hc = k in C, l = L[k], b = B[k], c = C[k];
+    if (hl && hc) m[k] = _eq(l, b) ? c : (_eq(c, b) ? l : fm(l, b, c));
+    else if (hl) { if (!(hb && _eq(l, b))) m[k] = l; }       // ausente en nube: se conserva salvo que yo no lo haya tocado y lo hayan borrado
+    else if (hc) { if (!(hb && _eq(c, b))) m[k] = c; }       // ausente local: se trae salvo que yo lo haya borrado
+  });
+  return m;
+}
+const _toMap = (d, v) => d.k === 'arr' ? Object.fromEntries((v || []).filter(Boolean).map(x => [String(d.id(x)), x])) : (d.k === 'num' ? v : (v || {}));
+const _fromMap = (d, m) => d.k === 'arr' ? Object.values(m) : m;
+
+async function syncSlices(client) {
+  const rows = await pg(client.from('app_state').select('key,value,rev'));
+  const R = new Map(rows.map(r => [r.key, r]));
+  const MS = _meta.slices || (_meta.slices = {});
+  let cambio = false;
+  for (const [name, d] of Object.entries(SLICES)) {
+    for (let intento = 0; intento < 3; intento++) {
+      const r = R.get(name), b = MS[name];
+      const l = _toMap(d, d.g()), c = r ? r.value : null;
+      let m;
+      if (!c) m = l;
+      else if (d.k === 'num') m = { v: Math.max(l.v, Number(c.v) || 0) };
+      else m = merge3map(l, b ? b.val : {}, c);
+      let ok = true, rev = r ? r.rev : 0;
+      if (!_eq(m, c)) {
+        if (r) {
+          const res = await client.from('app_state').update({ value: m }).eq('key', name).eq('rev', r.rev).select('rev');
+          if (res.error) throw res.error;
+          if (!res.data || !res.data.length) ok = false; else rev = res.data[0].rev;
+        } else {
+          const res = await client.from('app_state').insert({ key: name, value: m }).select('rev');
+          if (res.error) { if (res.error.code === '23505') ok = false; else throw res.error; } else rev = res.data[0].rev;
+        }
+      }
+      if (!ok) {   // otro dispositivo escribió en el medio: se relee y se fusiona de nuevo
+        const f = await pg(client.from('app_state').select('key,value,rev').eq('key', name));
+        if (f[0]) R.set(name, f[0]); else R.delete(name);
+        continue;
+      }
+      if (!_eq(m, l)) { d.s(_fromMap(d, m)); cambio = true; }
+      MS[name] = { rev, val: m };
+      break;
+    }
+  }
+  return cambio;
+}
+
+/* ---------- Orquestador ---------- */
+function msgErr(e) {
+  const m = String((e && (e.message || e)) || ''), c = e && e.code;
+  if (/Failed to fetch|NetworkError|Load failed/i.test(m)) return { off: true, txt: 'Sin conexión con Supabase' };
+  if (c === 'PGRST205' || c === '42P01' || /schema cache|does not exist/i.test(m)) return { txt: 'Falta una tabla en Supabase: ejecutá el SQL de este panel. (' + m + ')' };
+  if (c === '42501' || /row-level|permission|JWT|apikey|Invalid API key|401|403/i.test(m)) return { txt: 'Clave o permisos (RLS) incorrectos: revisá la anon key y las políticas. (' + m + ')' };
+  return { txt: m };
+}
+function firmaDatos() {
+  const s = _j([state.guias, state.consultasConsignatario, Object.keys(SLICES).map(k => SLICES[k].g())]);
+  let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
+  return s.length + ':' + h;
+}
+function programarSync(ms, origen) {
+  clearTimeout(_syncTimer);
+  _syncTimer = setTimeout(() => {
+    if (origen === 'cambio' && firmaDatos() === _lastSig && _syncEstado === 'ok') return;
+    sincronizar(origen || 'auto');
+  }, ms);
+}
+let _renderPend = false, _renderDesde = 0;
+function renderSeguro() {   // no re-dibuja mientras la persona está escribiendo (hasta 20 s)
+  const a = document.activeElement;
+  const escribiendo = a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && !['checkbox', 'radio', 'button', 'file', 'submit'].includes(a.type);
+  if (escribiendo && (!_renderDesde || Date.now() - _renderDesde < 20000)) {
+    if (!_renderDesde) _renderDesde = Date.now();
+    if (!_renderPend) { _renderPend = true; setTimeout(() => { _renderPend = false; renderSeguro(); }, 2500); }
+    return;
+  }
+  _renderDesde = 0; renderAll();
+}
+async function sincronizar(origen, opts) {
   const client = getSupabaseClient();
-  if (!client || !msg || !msg.id) return false;
-  const nowIso = new Date().toISOString();
-  const payload = {
-    id: msg.id,
-    data: {
-      ...msg,
-      hiddenForConsignee: Boolean(msg.hiddenForConsignee || msg.hidden_for_consignee),
-      hiddenForAdmin: Boolean(msg.hiddenForAdmin || msg.hidden_for_admin),
-      updated_at: nowIso
-    },
-    hidden_for_consignee: Boolean(msg.hiddenForConsignee || msg.hidden_for_consignee),
-    hidden_for_admin: Boolean(msg.hiddenForAdmin || msg.hidden_for_admin),
-    deleted_at: msg.deleted_at || null,
-    updated_at: nowIso
-  };
+  if (!client) { setSync('local', 'Falta la clave pública de Supabase. Clic para configurarla.'); return; }
+  if (!navigator.onLine) { setSync('offline'); return; }
+  if (_syncBusy) { _syncAgain = true; return; }
+  _syncBusy = true; setSync('sync');
+  const completo = Boolean(opts && opts.full) || (Date.now() - _lastFull > SYNC_FULL_MS);
+  const errores = []; let hubo = false, nuevosMsgs = [];
+  const paso = async fn => { try { return await fn(); } catch (e) { console.warn('[Supabase]', e); errores.push(msgErr(e)); return null; } };
   try {
-    const { error } = await client
-      .from('consultas_consignatario')
-      .upsert(payload, { onConflict: 'id' });
-    if (error) {
-      console.warn('[Supabase] Error al guardar mensaje en consultas_consignatario:', error.message);
-      return false;
+    const rg = await paso(() => syncTabla(client, TABLAS.guias, completo));
+    const rm = await paso(() => syncTabla(client, TABLAS.msgs, completo));
+    const rs = await paso(() => syncSlices(client));
+    if (rg && rg.cambioLocal) hubo = true;
+    if (rm && rm.cambioLocal) { hubo = true; nuevosMsgs = rm.nuevos; }
+    if (rs) hubo = true;
+    if (completo && !errores.length) _lastFull = Date.now();
+    guardarMeta();
+    if (hubo) { __saveStateBase(); renderSeguro(); }
+    if (hubo && typeof notificarMensajeNuevoAdmin === 'function' && hasValidAdminSession()) {
+      nuevosMsgs.filter(m => m.remitenteTipo === 'CONSIGNATARIO' && !m.leidoPorAdmin && Date.now() - (m.timestamp || 0) < 5 * 60000).forEach(notificarMensajeNuevoAdmin);
     }
-    return true;
-  } catch (err) {
-    console.warn('[Supabase] Excepción al guardar mensaje:', err);
-    return false;
-  }
-}
-
-async function ocultarMensajesEnSupabase(ids, rol) {
-  if (typeof persistirOcultadoMensajesSupabase === 'function') {
-    return persistirOcultadoMensajesSupabase(ids, rol);
-  }
-}
-
-/* ---- Fusión segura (no pisa guías/mensajes locales pendientes si la nube viene vacía) ---- */
-function fusionarGuiasConNube(cloudRows) {
-  if (!Array.isArray(cloudRows) || cloudRows.length === 0) return false;
-  const porId = new Map();
-  (state.guias || []).forEach(g => {
-    if (g && g.id) porId.set(g.id, g);
-  });
-  let cambios = false;
-  cloudRows.forEach(row => {
-    const norm = normalizarGuiaDesdeDb(row);
-    if (!norm || !norm.id) return;
-    porId.set(norm.id, norm);
-    if (norm.consignatarioKey && norm.consignatario) {
-      state.consignatarios[norm.consignatarioKey] = norm.consignatario;
-    }
-    cambios = true;
-  });
-  if (cambios) {
-    state.guias = [...porId.values()].sort((a, b) => (Number(b.timestampCarga) || 0) - (Number(a.timestampCarga) || 0));
-  }
-  return cambios;
-}
-
-function fusionarMensajesConNube(cloudRows) {
-  if (!Array.isArray(cloudRows) || cloudRows.length === 0) return false;
-  const porId = new Map();
-  (state.consultasConsignatario || []).forEach(m => {
-    if (m && m.id) porId.set(m.id, m);
-  });
-  let cambios = false;
-  cloudRows.forEach(row => {
-    const norm = normalizarMensajeDesdeDb(row);
-    if (!norm || !norm.id) return;
-    porId.set(norm.id, norm);
-    cambios = true;
-  });
-  if (cambios) {
-    state.consultasConsignatario = [...porId.values()].sort((a, b) => (Number(a.timestamp) || 0) - (Number(b.timestamp) || 0));
-  }
-  return cambios;
-}
-
-async function sincronizarDesdeSupabase(origen = 'inicio') {
-  const client = getSupabaseClient();
-  if (!client || _supabaseSyncEnCurso) return;
-  _supabaseSyncEnCurso = true;
-  try {
-    const [resGuias, resMsgs] = await Promise.all([
-      client.from('guias').select('*'),
-      client.from('consultas_consignatario').select('*')
-    ]);
-
-    let huboCambios = false;
-    if (!resGuias.error && Array.isArray(resGuias.data) && resGuias.data.length > 0) {
-      if (fusionarGuiasConNube(resGuias.data)) huboCambios = true;
-    } else if (resGuias.error) {
-      console.warn('[Supabase] Error al leer public.guias:', resGuias.error.message);
-    }
-
-    if (!resMsgs.error && Array.isArray(resMsgs.data) && resMsgs.data.length > 0) {
-      if (fusionarMensajesConNube(resMsgs.data)) huboCambios = true;
-    } else if (resMsgs.error) {
-      console.warn('[Supabase] Error al leer public.consultas_consignatario:', resMsgs.error.message);
-    }
-
-    if (huboCambios) {
-      saveState();
-      renderAll();
-    }
-    actualizarIndicadorSync(
-      `Aeropuertos Argentina Cargas · Ezeiza / TCA / TUC · Sync Supabase OK (${origen})`,
-      '#a3e635'
-    );
-  } catch (err) {
-    console.warn('[Supabase] Error en sincronizarDesdeSupabase:', err);
+    _lastSig = firmaDatos();
+    if (errores.length) setSync(errores[0].off ? 'offline' : 'error', errores[0].txt);
+    else { _lastSyncOk = Date.now(); setSync('ok'); }
   } finally {
-    _supabaseSyncEnCurso = false;
+    _syncBusy = false;
+    if (_syncAgain) { _syncAgain = false; programarSync(500, 'pendiente'); }
   }
 }
+
+/* Compatibilidad con los puntos de llamada existentes: ahora disparan el motor de fusión */
+function guardarGuiaEnSupabase() { programarSync(250, 'accion'); return Promise.resolve(true); }
+function eliminarGuiaEnSupabase() { programarSync(250, 'accion'); return Promise.resolve(true); }
+function guardarMensajeEnSupabase() { programarSync(250, 'accion'); return Promise.resolve(true); }
+async function ocultarMensajesEnSupabase(ids, rol) { return persistirOcultadoMensajesSupabase(ids, rol); }
+
+/* Cualquier saveState() (desde cualquier flujo) agenda una sincronización; así no depende de cada punto de llamada */
+const __saveStateBase = saveState;
+saveState = function () { const r = __saveStateBase.apply(this, arguments); programarSync(1500, 'cambio'); return r; };
+/* Evita turnos repetidos: antes de numerar, se alinea el contador con los turnos ya existentes (propios y de otros equipos) */
+const __nextTurnoBase = nextTurno;
+nextTurno = function () {
+  let mx = Number(state.turnoSeq) || 0;
+  (state.guias || []).forEach(g => { const n = parseInt(String(g.turno || '').replace(/\D/g, ''), 10); if (n > mx) mx = n; });
+  state.turnoSeq = mx; return __nextTurnoBase();
+};
 
 function iniciarRealtimeSupabase() {
   const client = getSupabaseClient();
   if (!client || _supabaseRealtimeChannel) return;
   try {
-    _supabaseRealtimeChannel = client
-      .channel('tca-couriers-realtime')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'guias' }, (payload) => {
-        if (payload.eventType === 'DELETE' && payload.old && payload.old.id) {
-          state.guias = (state.guias || []).filter(g => g.id !== payload.old.id);
-          saveState();
-          renderAll();
-        } else if (payload.new && payload.new.id) {
-          fusionarGuiasConNube([payload.new]);
-          saveState();
-          renderAll();
-        }
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'consultas_consignatario' }, (payload) => {
-        if (payload.eventType === 'DELETE' && payload.old && payload.old.id) {
-          state.consultasConsignatario = (state.consultasConsignatario || []).filter(m => m.id !== payload.old.id);
-          saveState();
-          renderAll();
-        } else if (payload.new && payload.new.id) {
-          fusionarMensajesConNube([payload.new]);
-          saveState();
-          renderAll();
-        }
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'credenciales_consignatarios' }, () => {
-        sincronizarDesdeSupabase('realtime_credenciales');
-      })
-      .subscribe();
-  } catch (err) {
-    console.warn('[Supabase] Error al suscribir Realtime:', err);
-  }
+    const ch = client.channel('tca-couriers-realtime');
+    ['guias', 'consultas_consignatario', 'app_state'].forEach(t =>
+      ch.on('postgres_changes', { event: '*', schema: 'public', table: t }, () => programarSync(400, 'realtime')));
+    _supabaseRealtimeChannel = ch.subscribe(st => {
+      if (st === 'CHANNEL_ERROR' || st === 'TIMED_OUT') console.warn('[Supabase] Realtime:', st, '(el polling de respaldo sigue activo)');
+    });
+  } catch (err) { console.warn('[Supabase] Error al suscribir Realtime:', err); }
 }
 
+/* ---------- Panel de configuración / diagnóstico ---------- */
+const SYNC_SQL_HINT = 'Ejecutá el archivo supabase_setup.sql en Supabase > SQL Editor (crea/ajusta guias, consultas_consignatario y app_state, triggers de updated_at, políticas RLS y Realtime).';
+function abrirPanelSync() {
+  if (document.getElementById('syncPanel')) return;
+  const cfg = getSupabaseConfig(), u = SYNC_UI[_syncEstado] || SYNC_UI.local;
+  const w = document.createElement('div'); w.id = 'syncPanel';
+  w.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;';
+  w.innerHTML = `<div style="background:#0f172a;color:#e2e8f0;border:1px solid #334155;border-radius:12px;max-width:520px;width:100%;padding:18px;font-size:14px;max-height:90vh;overflow:auto;">
+    <h3 style="margin:0 0 8px;">Sincronización Supabase</h3>
+    <div style="margin-bottom:10px;">Estado: <b style="color:${u[2]}">${u[0]} ${u[1]}</b>${_lastSyncOk ? '<br>Último sync: ' + new Date(_lastSyncOk).toLocaleString('es-AR') : ''}${_syncDet ? '<br><span style="color:#fca5a5">' + String(_syncDet).replace(/</g, '&lt;') + '</span>' : ''}</div>
+    <label>URL del proyecto</label><input id="syncUrl" style="width:100%;margin:4px 0 8px;padding:8px;box-sizing:border-box" value="${cfg.url}">
+    <label>Clave pública (anon / publishable)</label><input id="syncKey" type="password" style="width:100%;margin:4px 0 8px;padding:8px;box-sizing:border-box" value="${cfg.anonKey}" placeholder="eyJ... o sb_publishable_...">
+    <div style="font-size:12px;color:#94a3b8;margin-bottom:10px;">Se guarda solo en este equipo. Para que todos los dispositivos la tengan sin configurar, pegala en la constante <code>DEFAULT_SUPABASE_ANON_KEY</code> del index. Nunca uses la service_role/secret key. ${SYNC_SQL_HINT}</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <button type="button" id="syncGuardar">Guardar y reconectar</button>
+      <button type="button" id="syncAhora">Sincronizar ahora</button>
+      <button type="button" id="syncCerrar">Cerrar</button></div></div>`;
+  document.body.appendChild(w);
+  const cerrar = () => w.remove();
+  w.addEventListener('click', e => { if (e.target === w) cerrar(); });
+  document.getElementById('syncCerrar').onclick = cerrar;
+  document.getElementById('syncAhora').onclick = () => { cerrar(); sincronizar('manual', { full: true }); };
+  document.getElementById('syncGuardar').onclick = () => {
+    setSupabaseConfig(document.getElementById('syncUrl').value, document.getElementById('syncKey').value);
+    cerrar(); iniciarRealtimeSupabase(); sincronizar('config', { full: true });
+  };
+}
+
+/* ---------- Arranque ---------- */
+window.addEventListener('online', () => sincronizar('online', { full: true }));
+window.addEventListener('offline', () => setSync('offline'));
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sincronizar('foco', { full: true }); });
+setInterval(() => { if (document.visibilityState === 'visible') sincronizar('poll'); }, SYNC_POLL_MS);
 
 renderAll();
-sincronizarDesdeSupabase('inicio');
+setSync(getSupabaseClient() ? 'sync' : 'local', getSupabaseClient() ? '' : 'Falta la clave pública de Supabase. Clic para configurarla.');
+sincronizar('inicio', { full: true });
 iniciarRealtimeSupabase();
+
 </script>
 </body>
 </html>
