@@ -483,7 +483,6 @@
     table.ecommers-table tr.row-weight-alert { background: rgba(239, 68, 68, 0.12); }
     .mini-inp { width: 78px; padding: 4px 6px; font-size: var(--fs-sub); border-radius: 6px; }
 
-
     .chat-select-bar {
       display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between;
       margin-top: 8px; padding: 8px 11px; border-radius: 9px;
@@ -1679,7 +1678,7 @@
           <input type="text" id="mapBoxNota" placeholder="Ej: Solo courier prioritario" />
         </div>
         <div class="flex-row" style="margin-top:10px; justify-content:space-between;">
-          <button type="button" class="btn btn-amber" onclick="guardarConfigBoxMapa()">💾 Guardar Configuración del Box</button>
+          <button type="button" class="btn btn-amber btn-sm" onclick="guardarConfigBoxMapa()">💾 Guardar Configuración del Box</button>
           <span id="lblBoxOcupacionResumen" style="font-size:var(--fs-sub); color:var(--text-muted);"></span>
         </div>
         <div id="listaGuiasEnBoxMapa" class="guia-list" style="margin-top:10px;"></div>
@@ -2591,6 +2590,7 @@ function loadState() {
         activeConsignatarioTab: ['fase1', 'fase2', 'fase3'].includes(parsed.activeConsignatarioTab) ? parsed.activeConsignatarioTab : 'fase1',
         activeAdminBandejaTab: ['fase1', 'fase2', 'fase3', 'fase4'].includes(parsed.activeAdminBandejaTab) ? parsed.activeAdminBandejaTab : 'fase1',
         mapaViewMode: ['TARJETAS', 'SECTORES', 'GRILLA'].includes(parsed.mapaViewMode) ? parsed.mapaViewMode : 'TARJETAS',
+GRILLA'].includes(parsed.mapaViewMode) ? parsed.mapaViewMode : 'TARJETAS',
         adminAccordions: mergedAccordions,
         consignatarios: consMap,
         consignatarioUsers: normalizedConsUsers,
@@ -2618,8 +2618,6 @@ function saveState() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     return true;
   } catch (err) {
-    // Fallback: el navegador (≈5 MB por origen) no alcanza. Guardamos una copia liviana:
-    // el índice del Export WMS se reduce a solo las claves (alcanza para detectar ausentes).
     try {
       const liviano = { ...state, wmsIndex: {} };
       Object.keys(state.wmsIndex || {}).forEach(k => { liviano.wmsIndex[k] = {}; });
@@ -2645,7 +2643,7 @@ function nextTurno() {
   return formatTurno(state.turnoSeq);
 }
 
-/* ================= PERMISOS POR PERFIL (qué módulos puede ver cada rol) ================= */
+/* ================= PERMISOS POR PERFIL ================= */
 const PERMISOS_CLAVES = ['consignatario', 'admin', 'warehouse', 'mapa', 'usuarios', 'importExport'];
 const PERMISO_DE_VISTA = {
   viewConsignatario: 'consignatario',
@@ -2718,6 +2716,7 @@ function refrescarTodo() {
   state.consignatarioSidebarCollapsed = consSide;
   state.consignatarioAccordions = { ...state.consignatarioAccordions, ...consAcc };
   renderAll();
+  sincronizarDesdeSupabase("refrescar-manual");
 }
 
 function toggleChatConsignatarioPanel(forceState) {
@@ -2895,7 +2894,7 @@ function applyNavigationVisibility() {
     if (alt) {
       state.activeMainView = alt;
     } else {
-      state.adminSessionId = null; // perfil sin ningún módulo habilitado
+      state.adminSessionId = null;
       alert('🔒 Tu perfil no tiene módulos habilitados. Consultá al Programador.');
     }
   }
@@ -2903,7 +2902,6 @@ function applyNavigationVisibility() {
   const currentView = state.activeMainView;
 
   document.getElementById('mainModulesNavRow').classList.toggle('hidden', isConsignatarioSession);
-  // Sin sesión interna: solo el botón para pasar entre Portal Consignatarios y Portal TCA.
   const btnToggle = document.getElementById('tabBtnPortalToggle');
   if (btnToggle) {
     btnToggle.classList.toggle('hidden', isConsignatarioSession || authOk);
@@ -3056,9 +3054,7 @@ function restaurarEstadoJson(event) {
   event.target.value = '';
 }
 
-/* ---- Exportación de guías a XLSX con filtros (fecha / consignatario) ---- */
 function fechaHoraAIso(txt) {
-  // Acepta 'dd/mm/yyyy hh:mm:ss' o 'yyyy-mm-dd' y devuelve 'yyyy-mm-dd' ('' si no se puede)
   const t = String(txt || '').trim();
   let m = t.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
   if (m) return `${m[3]}-${m[2]}-${m[1]}`;
@@ -3076,7 +3072,6 @@ function fechaPedidoGuia(g) {
 }
 
 function fechaDestinoGuia(g) {
-  // Solo existe si la guía llegó a destino (Fase 3, o Fase 4 tras haber estado en box)
   return g.fechaHoraUbicacion || fechaIsoAFormatoLocal(g.fechaUbicacion) || '';
 }
 
@@ -3415,11 +3410,13 @@ function guardarPerfilConsignatario() {
   state.guias.forEach(g => {
     if ((g.consignatarioKey || normTenant(g.consignatario)) === key) {
       g.consignatario = razonSocial;
+      guardarGuiaEnSupabase(g);
     }
   });
   state.consultasConsignatario.forEach(m => {
     if (m.consignatarioKey === key) {
       m.consignatario = razonSocial;
+      guardarMensajeEnSupabase(m);
     }
   });
 
@@ -3558,7 +3555,7 @@ function renderLibroSugerencias() {
   if (admBox) admBox.innerHTML = renderCards(list);
 }
 
-/* ================= GESTOR DE CREDENCIALES (CONTROL EXCLUSIVO PROGRAMADOR) ================= */
+/* ================= GESTOR DE CREDENCIALES ================= */
 function generarCredencialesProgramador() {
   if (!isProgrammerSession()) {
     alert(`⛔ Acceso denegado: solo ${PROGRAMMER_NAME} (PROGRAMADOR) puede generar credenciales.`);
@@ -3786,7 +3783,7 @@ function cargarChecksPermisosForm(permisos, bloqueado) {
     const el = document.getElementById('permChk_' + k);
     if (!el) return;
     el.checked = Boolean(permisos[k]);
-    el.disabled = Boolean(bloqueado) || !isProgrammerSession(); // solo el Programador modifica permisos
+    el.disabled = Boolean(bloqueado) || !isProgrammerSession();
   });
 }
 
@@ -3864,7 +3861,6 @@ function guardarAdminProfileCrud() {
       return;
     }
   } else {
-    // Solo el Programador define roles y permisos: se conservan los existentes (o los de Administrador si es nuevo).
     rolFinal = previo ? (previo.rol === 'OPERADOR' ? 'OPERADOR' : 'ADMINISTRADOR') : 'ADMINISTRADOR';
     permisosFinal = previo ? getPermisosPerfil(previo) : permisosPorDefecto('ADMINISTRADOR');
   }
@@ -4023,6 +4019,7 @@ function guardarConsignatarioCrud() {
     if ((g.consignatarioKey || normTenant(g.consignatario)) === key) {
       g.consignatario = razonSocial;
       g.consignatarioKey = key;
+      guardarGuiaEnSupabase(g);
     }
   });
 
@@ -4140,16 +4137,16 @@ function renderUsuariosYPerfilesCrud() {
 /* ================= CHAT BIDIRECCIONAL ESTILO WHATSAPP ================= */
 function contarNoLeidosAdminTotal() {
   if (!hasValidAdminSession()) return 0;
-  return (state.consultasConsignatario || []).filter(m => m.remitenteTipo === 'CONSIGNATARIO' && !m.leidoPorAdmin).length;
+  return (state.consultasConsignatario || []).filter(m => m.remitenteTipo === 'CONSIGNATARIO' && !m.leidoPorAdmin && !esMensajeOcultoParaRol(m, 'ADMIN')).length;
 }
 
 function contarNoLeidosAdminPorCuenta(consKey) {
-  return (state.consultasConsignatario || []).filter(m => m.consignatarioKey === consKey && m.remitenteTipo === 'CONSIGNATARIO' && !m.leidoPorAdmin).length;
+  return (state.consultasConsignatario || []).filter(m => m.consignatarioKey === consKey && m.remitenteTipo === 'CONSIGNATARIO' && !m.leidoPorAdmin && !esMensajeOcultoParaRol(m, 'ADMIN')).length;
 }
 
 function contarNoLeidosConsignatario(consKey) {
   if (!consKey) return 0;
-  return (state.consultasConsignatario || []).filter(m => m.consignatarioKey === consKey && m.remitenteTipo === 'ADMIN' && !m.leidoPorConsignatario).length;
+  return (state.consultasConsignatario || []).filter(m => m.consignatarioKey === consKey && m.remitenteTipo === 'ADMIN' && !m.leidoPorConsignatario && !esMensajeOcultoParaRol(m, 'CONSIGNATARIO')).length;
 }
 
 function marcarLeidosParaAdmin(consKey, persist = true) {
@@ -4159,6 +4156,7 @@ function marcarLeidosParaAdmin(consKey, persist = true) {
     if (m.consignatarioKey === consKey && m.remitenteTipo === 'CONSIGNATARIO' && !m.leidoPorAdmin) {
       m.leidoPorAdmin = true;
       changed = true;
+      if (persist) guardarMensajeEnSupabase(m);
     }
   });
   if (changed && persist) {
@@ -4174,6 +4172,7 @@ function marcarLeidosParaConsignatario(consKey, persist = true) {
     if (m.consignatarioKey === consKey && m.remitenteTipo === 'ADMIN' && !m.leidoPorConsignatario) {
       m.leidoPorConsignatario = true;
       changed = true;
+      if (persist) guardarMensajeEnSupabase(m);
     }
   });
   if (changed && persist) {
@@ -4225,7 +4224,6 @@ function actualizarBadgesGlobalesChat() {
   }
 }
 
-/* ================= AVISOS DE ESCRITORIO (Windows) PARA MENSAJES NUEVOS A TCA ADMIN ================= */
 function actualizarEstadoAvisosChat() {
   const el = document.getElementById('lblEstadoAvisosChat');
   if (!el) return;
@@ -4248,7 +4246,7 @@ function activarAvisosChatAdmin() {
   Notification.requestPermission().then(() => {
     actualizarEstadoAvisosChat();
     if (Notification.permission === 'granted') {
-      try { new Notification('🔔 Avisos activados', { body: 'Vas a recibir un aviso cuando un consignatario escriba a TCA Admin.' }); } catch (e) { /* noop */ }
+      try { new Notification('🔔 Avisos activados', { body: 'Vas a recibir un aviso cuando un consignatario escriba a TCA Admin.' }); } catch (e) {}
     }
   });
 }
@@ -4257,17 +4255,16 @@ function notificarMensajeNuevoAdmin(m) {
   try {
     if (!m || !('Notification' in window) || Notification.permission !== 'granted') return;
     if (!hasValidAdminSession()) return;
-    if (!document.hidden && document.hasFocus()) return; // si ya está mirando la app, no hace falta
+    if (!document.hidden && document.hasFocus()) return;
     const texto = String(m.mensaje || '');
     const n = new Notification('💬 Nuevo mensaje de ' + (m.consignatario || 'Consignatario'), {
       body: (m.referencia ? '[' + m.referencia + '] ' : '') + (texto.length > 140 ? texto.slice(0, 140) + '…' : texto),
       tag: m.id
     });
     n.onclick = () => { window.focus(); n.close(); };
-  } catch (e) { /* los avisos nunca deben romper la app */ }
+  } catch (e) {}
 }
 
-/* Si el consignatario escribe desde otra pestaña/ventana del mismo navegador, incorporamos el mensaje y avisamos. */
 window.addEventListener('storage', (e) => {
   if (e.key !== STORAGE_KEY || !e.newValue) return;
   try {
@@ -4281,7 +4278,7 @@ window.addEventListener('storage', (e) => {
       actualizarBadgesGlobalesChat();
       nuevos.filter(m => m.remitenteTipo === 'CONSIGNATARIO' && !m.leidoPorAdmin).forEach(notificarMensajeNuevoAdmin);
     }
-  } catch (err) { /* ignorar datos ilegibles */ }
+  } catch (err) {}
 });
 
 function enviarConsultaConsignatario() {
@@ -4296,7 +4293,7 @@ function enviarConsultaConsignatario() {
   const userInfo = state.consignatarioUsers[key];
   const nombreCons = state.consignatarios[key] || key;
 
-  state.consultasConsignatario.push({
+  const nuevoMsg = {
     id: 'msg_' + Date.now(),
     consignatarioKey: key,
     consignatario: nombreCons,
@@ -4307,24 +4304,28 @@ function enviarConsultaConsignatario() {
     fecha: exactDateTimeStr(),
     timestamp: Date.now(),
     leidoPorAdmin: false,
-    leidoPorConsignatario: true
-  });
+    leidoPorConsignatario: true,
+    hiddenForAdmin: false,
+    hiddenForConsignee: false
+  };
 
+  state.consultasConsignatario.push(nuevoMsg);
   state.consignatarioChatOpen = true;
   state.consignatarioAccordions.secConsChat = true;
   document.getElementById('chatMensajeInput').value = '';
   document.getElementById('chatRefGuiaTurno').value = '';
   saveState();
+  guardarMensajeEnSupabase(nuevoMsg);
   renderConsignatarioView();
   if (hasValidAdminSession()) renderChatAdmin();
   actualizarBadgesGlobalesChat();
-  notificarMensajeNuevoAdmin(state.consultasConsignatario[state.consultasConsignatario.length - 1]);
+  notificarMensajeNuevoAdmin(nuevoMsg);
 }
 
 function seleccionarConversacionAdmin(consKey) {
   if (!hasValidAdminSession()) return;
   state.adminActiveChatKey = consKey;
-  marcarLeidosParaAdmin(consKey, false);
+  marcarLeidosParaAdmin(consKey, true);
   saveState();
   renderChatAdmin();
   actualizarBadgesGlobalesChat();
@@ -4347,7 +4348,7 @@ function enviarRespuestaAdminChat() {
   const autorAdmin = prof ? `${prof.rol === 'PROGRAMADOR' ? 'Programador' : 'TCA Admin'} · ${prof.nombre}` : 'TCA Admin';
   const nombreCons = state.consignatarios[consKey] || consKey;
 
-  state.consultasConsignatario.push({
+  const nuevoMsg = {
     id: 'msg_' + Date.now(),
     consignatarioKey: consKey,
     consignatario: nombreCons,
@@ -4358,16 +4359,19 @@ function enviarRespuestaAdminChat() {
     fecha: exactDateTimeStr(),
     timestamp: Date.now(),
     leidoPorAdmin: true,
-    leidoPorConsignatario: false
-  });
+    leidoPorConsignatario: false,
+    hiddenForAdmin: false,
+    hiddenForConsignee: false
+  };
 
+  state.consultasConsignatario.push(nuevoMsg);
   document.getElementById('adminChatReplyInput').value = '';
   document.getElementById('adminChatRef').value = '';
   saveState();
+  guardarMensajeEnSupabase(nuevoMsg);
   renderChatAdmin();
   actualizarBadgesGlobalesChat();
 }
-
 
 /* ================= BORRADO POR SELECCIÓN (POR ROL) Y DEPURACIÓN DE CHATS ================= */
 const chatDeleteUiState = {
@@ -4380,10 +4384,11 @@ const chatDeleteUiState = {
 
 function esMensajeOcultoParaRol(m, rol) {
   if (!m) return false;
+  if (m.deleted_at || m.borrado) return true;
   if (rol === 'CONSIGNATARIO') {
-    return Boolean(m.hiddenForConsignee || m.hidden_for_consignee || m.deleted_at);
+    return Boolean(m.hiddenForConsignee || m.hidden_for_consignee);
   }
-  return Boolean(m.hiddenForAdmin || m.hidden_for_admin || m.deleted_at);
+  return Boolean(m.hiddenForAdmin || m.hidden_for_admin);
 }
 
 function toggleSelectChatConsignatario(forceState) {
@@ -4602,9 +4607,7 @@ async function ejecutarDepurarChatsProgramador() {
     return true;
   });
 
-  if (typeof _originalSaveState === 'function') _originalSaveState();
-  else saveState();
-
+  saveState();
   renderAll();
   actualizarPreviewDepurarChats();
   alert(`🧹 Depuración completada. Registros eliminados en Supabase: ${borradosTotal}.`);
@@ -4615,7 +4618,7 @@ function renderChatAdmin() {
   actualizarEstadoAvisosChat();
   const keysSet = new Set([
     ...Object.keys(state.consignatarios || {}),
-    ...(state.consultasConsignatario || []).map(m => m.consignatarioKey)
+    ...(state.consultasConsignatario || []).map(m => m.consignatarioKey).filter(Boolean)
   ]);
 
   const btnDepurarProg = document.getElementById('btnToggleDepurarChatsProg');
@@ -4653,12 +4656,9 @@ function renderChatAdmin() {
       lastTs: lastMsg ? (Number(lastMsg.timestamp) || 0) : 0,
       unreadCount
     };
-  });
-
-  conversaciones.sort((a, b) => {
+  }).sort((a, b) => {
     if (a.unreadCount > 0 && b.unreadCount === 0) return -1;
     if (b.unreadCount > 0 && a.unreadCount === 0) return 1;
-    if (a.unreadCount !== b.unreadCount) return b.unreadCount - a.unreadCount;
     return b.lastTs - a.lastTs;
   });
 
@@ -4666,158 +4666,143 @@ function renderChatAdmin() {
     state.adminActiveChatKey = conversaciones[0].key;
   }
 
-  const activeKey = state.adminActiveChatKey;
-  if (activeKey && state.adminAccordions.secChatAdmin && state.activeMainView === 'viewAdmin') {
-    marcarLeidosParaAdmin(activeKey, false);
+  const convListEl = document.getElementById('listaConversacionesAdmin');
+  if (!conversaciones.length) {
+    convListEl.innerHTML = `<div class="empty-box">Sin conversaciones activas.</div>`;
+  } else {
+    convListEl.innerHTML = conversaciones.map(c => {
+      const isActive = c.key === state.adminActiveChatKey;
+      const preview = c.lastMsg ? c.lastMsg.mensaje : 'Sin mensajes aún';
+      return `
+        <button type="button" class="conv-item ${isActive ? 'active' : ''} ${c.unreadCount > 0 ? 'has-unread' : ''}" onclick="seleccionarConversacionAdmin('${c.key}')">
+          <div class="flex-row" style="justify-content:space-between; align-items:center;">
+            <span style="display:inline-flex; align-items:center; gap:6px; font-weight:800; font-size:var(--fs-sub);">
+              <img src="${DEFAULT_AVATAR_SRC}" alt="${c.nombre}" class="avatar-mini" onerror="this.style.display='none'" />
+              <span>${c.nombre}</span>
+            </span>
+            ${c.unreadCount > 0 ? `<span class="unread-pill">${c.unreadCount} nuevo(s)</span>` : ''}
+          </div>
+          <div style="font-size:var(--fs-label); color:var(--text-muted); margin-top:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+            ${preview}
+          </div>
+          <div style="font-size:var(--fs-micro); color:var(--text-muted); margin-top:3px;">
+            ${c.lastMsg ? c.lastMsg.fecha : 'Disponible'}
+          </div>
+        </button>
+      `;
+    }).join('');
   }
 
-  const convListEl = document.getElementById('listaConversacionesAdmin');
-  convListEl.innerHTML = conversaciones.map(c => {
-    const isActive = c.key === activeKey;
-    const preview = c.lastMsg ? `${c.lastMsg.remitenteTipo === 'ADMIN' ? 'Vos: ' : ''}${c.lastMsg.mensaje}` : 'Sin mensajes aún';
-    return `
-      <button type="button" class="conv-item ${isActive ? 'active' : ''} ${c.unreadCount > 0 ? 'has-unread' : ''}" onclick="seleccionarConversacionAdmin('${c.key}')">
-        <div class="flex-row" style="justify-content:space-between; align-items:center;">
-          <span style="display:inline-flex; align-items:center; gap:6px;">
-            <img src="${DEFAULT_AVATAR_SRC}" alt="${c.nombre}" class="avatar-mini" onerror="this.style.display='none'" />
-            <strong style="font-size:var(--fs-sub);">${c.nombre}</strong>
-          </span>
-          ${c.unreadCount > 0 ? `<span class="unread-pill">${c.unreadCount} nuevo(s)</span>` : `<span style="font-size:var(--fs-micro); color:var(--text-muted);">✓✓ Leído</span>`}
-        </div>
-        <div style="font-size:var(--fs-label); color:var(--text-muted); margin-top:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
-          ${preview}
-        </div>
-      </button>
-    `;
-  }).join('');
-
-  const activeConv = conversaciones.find(c => c.key === activeKey);
-  const hiloTitle = document.getElementById('lblHiloActivoAdmin');
-  const hiloEstado = document.getElementById('lblEstadoHiloAdmin');
-  const boxEl = document.getElementById('mensajesHiloAdmin');
+  const activeConv = conversaciones.find(c => c.key === state.adminActiveChatKey) || conversaciones[0] || null;
+  const hiloEl = document.getElementById('mensajesHiloAdmin');
+  const lblHilo = document.getElementById('lblHiloActivoAdmin');
+  const lblEstadoHilo = document.getElementById('lblEstadoHiloAdmin');
 
   if (!activeConv) {
-    hiloTitle.textContent = 'Seleccioná una conversación';
-    hiloEstado.textContent = '';
-    boxEl.innerHTML = `<div class="empty-box">No hay conversaciones disponibles.</div>`;
+    lblHilo.textContent = 'Sin conversación seleccionada';
+    lblEstadoHilo.textContent = '';
+    hiloEl.innerHTML = `<div class="empty-box">Seleccioná un consignatario para ver el historial.</div>`;
     return;
   }
 
-  hiloTitle.textContent = `Conversación · ${activeConv.nombre}`;
-  hiloEstado.textContent = `${activeConv.msgs.length} mensaje(s)`;
+  state.adminActiveChatKey = activeConv.key;
+  lblHilo.textContent = `💬 ${activeConv.nombre}`;
+  lblEstadoHilo.textContent = activeConv.unreadCount > 0 ? '🟢 Marcado como leído al abrir' : '✓ Al día';
 
   if (!activeConv.msgs.length) {
-    boxEl.innerHTML = `<div class="empty-box">Sin mensajes todavía con ${activeConv.nombre}. Podés iniciar la conversación abajo.</div>`;
-    return;
+    hiloEl.innerHTML = `<div class="empty-box">No hay mensajes en este hilo todavía.</div>`;
+  } else {
+    hiloEl.innerHTML = activeConv.msgs.map(m => {
+      const isOutgoing = m.remitenteTipo === 'ADMIN';
+      const checked = chatDeleteUiState.adminSelectedIds.has(m.id);
+      const tickHtml = isOutgoing
+        ? (m.leidoPorConsignatario ? `<span class="read-tick">✓✓ Leído</span>` : `<span class="unread-dot">✓ Enviado</span>`)
+        : (m.leidoPorAdmin ? `<span class="read-tick">✓ Leído</span>` : `<span class="unread-dot">● No leído</span>`);
+      return `
+        <div class="chat-bubble ${isOutgoing ? 'outgoing' : 'incoming'} ${chatDeleteUiState.adminSelectMode ? 'selectable' : ''} ${checked ? 'selected-for-delete' : ''}"
+          ${chatDeleteUiState.adminSelectMode ? `onclick="toggleMensajeSeleccionAdmin('${m.id}')"` : ''}>
+          <div class="chat-bubble-head">
+            <span style="display:inline-flex; align-items:center; gap:6px;">
+              ${chatDeleteUiState.adminSelectMode ? `<input type="checkbox" class="chat-msg-check" ${checked ? 'checked' : ''} onclick="event.stopPropagation(); toggleMensajeSeleccionAdmin('${m.id}')" />` : ''}
+              <img src="${DEFAULT_AVATAR_SRC}" alt="${m.autor}" class="avatar-mini" onerror="this.style.display='none'" />
+              <span>${m.autor}</span>
+            </span>
+            <span class="tag-pill">${m.referencia || 'General'}</span>
+          </div>
+          <div style="color:#f8fafc;">${m.mensaje}</div>
+          <div class="chat-bubble-foot">
+            <span>🕒 ${m.fecha}</span>
+            <span>·</span>
+            ${tickHtml}
+          </div>
+        </div>
+      `;
+    }).join('');
+    hiloEl.scrollTop = hiloEl.scrollHeight;
   }
-
-  boxEl.innerHTML = activeConv.msgs.map(m => {
-    const isAdminMsg = m.remitenteTipo === 'ADMIN';
-    const estadoLectura = isAdminMsg
-      ? (m.leidoPorConsignatario ? `<span class="read-tick">✓✓ Leído por Consignatario</span>` : `<span class="unread-dot">● No leído por Consignatario</span>`)
-      : `<span class="read-tick">✓✓ Leído</span>`;
-    const isSel = chatDeleteUiState.adminSelectedIds.has(m.id);
-    const clickHandler = chatDeleteUiState.adminSelectMode ? `onclick="toggleMensajeSeleccionAdmin('${m.id}')"` : '';
-    return `
-      <div class="chat-bubble ${isAdminMsg ? 'outgoing' : 'incoming'} ${chatDeleteUiState.adminSelectMode ? 'selectable' : ''} ${isSel ? 'selected-for-delete' : ''}" ${clickHandler}>
-        <div class="chat-bubble-head">
-          <span style="display:inline-flex; align-items:center; gap:6px;">
-            ${chatDeleteUiState.adminSelectMode ? `<input type="checkbox" class="chat-msg-check" ${isSel ? 'checked' : ''} onclick="event.stopPropagation(); toggleMensajeSeleccionAdmin('${m.id}')" />` : ''}
-            <img src="${DEFAULT_AVATAR_SRC}" alt="${m.autor}" class="avatar-mini" onerror="this.style.display='none'" />
-            <span>${m.autor}</span>
-          </span>
-          <span class="tag-pill">${m.referencia || 'General'}</span>
-        </div>
-        <div>${m.mensaje}</div>
-        <div class="chat-bubble-foot">
-          <span>🕒 ${m.fecha}</span>
-          <span>·</span>
-          ${estadoLectura}
-        </div>
-      </div>
-    `;
-  }).join('');
-  boxEl.scrollTop = boxEl.scrollHeight;
 }
 
-/* ================= PORTAL CONSIGNATARIO (AISLADO Y SEGURO) ================= */
-function refrescarVistaConsignatario() {
-  renderConsignatarioView();
-}
-
-function limpiarFiltrosConsignatario() {
-  document.getElementById('filtroConsignatarioTexto').value = '';
-  document.getElementById('filtroConsignatarioFecha').value = '';
-  document.getElementById('filtroConsignatarioEstado').value = 'TODOS';
-  renderConsignatarioView();
-}
-
-function switchConsignatarioTab(tab) {
-  state.activeConsignatarioTab = tab;
-  saveState();
-  renderConsignatarioView();
-}
-
+/* ================= REQUISITOS DE CONSIGNATARIO (CERRADA + COURIER) ================= */
 function evaluarRequisitosGuiaConsignatario() {
   const estado = document.getElementById('cEstadoGuia').value;
   const tipo = document.getElementById('cTipoRegimen').value;
-  const cumplieron = (estado === 'CERRADA' && tipo === 'COURIER');
+  const cumple = (estado === 'CERRADA' && tipo === 'COURIER');
 
   const boxBloqueo = document.getElementById('boxBloqueoRequisitos');
   const txtMotivo = document.getElementById('txtMotivoBloqueo');
   const btnCrear = document.getElementById('btnCrearSolicitudGuia');
 
-  if (cumplieron) {
+  if (cumple) {
     boxBloqueo.classList.add('hidden');
     btnCrear.disabled = false;
   } else {
+    const motivos = [];
+    if (estado !== 'CERRADA') motivos.push(`la guía figura como "${estado}" (debe estar CERRADA)`);
+    if (tipo !== 'COURIER') motivos.push(`el régimen seleccionado es "${tipo}" (debe ser COURIER)`);
+    txtMotivo.innerHTML = `⛔ <b>Flujo estándar bloqueado:</b> Solo se admiten guías <b>CERRADAS</b> y de tipo <b>COURIER</b>. Motivo actual: ${motivos.join(' y ')}.`;
     boxBloqueo.classList.remove('hidden');
     btnCrear.disabled = true;
-    const faltantes = [];
-    if (estado !== 'CERRADA') faltantes.push(`estado actual "${estado}" (requiere CERRADA)`);
-    if (tipo !== 'COURIER') faltantes.push(`régimen actual "${tipo}" (requiere COURIER)`);
-    txtMotivo.innerHTML = `⛔ <b>Solicitud bloqueada:</b> El flujo estándar admite únicamente guías <b>CERRADAS</b> de tipo <b>COURIER</b>. Motivo: ${faltantes.join(' y ')}.`;
   }
+  return cumple;
 }
 
 function crearSolicitudConsignatario() {
-  const sessionKey = state.consignatarioSessionKey;
-  if (!sessionKey) {
-    alert('Primero iniciá sesión en tu cuenta de Consignatario.');
+  const key = state.consignatarioSessionKey;
+  if (!key) {
+    alert('Debés iniciar sesión como Consignatario para cargar solicitudes.');
     return;
   }
-  const estadoGuia = document.getElementById('cEstadoGuia').value;
-  const tipoRegimen = document.getElementById('cTipoRegimen').value;
-  if (estadoGuia !== 'CERRADA' || tipoRegimen !== 'COURIER') {
-    evaluarRequisitosGuiaConsignatario();
-    alert('⛔ Solo se permiten guías en estado CERRADA y régimen COURIER.');
+  if (!evaluarRequisitosGuiaConsignatario()) {
+    alert('⛔ Solo se pueden cargar solicitudes de guías CERRADAS y de tipo COURIER.');
     return;
   }
 
-  const consignatarioNombre = state.consignatarios[sessionKey] || sessionKey;
-  const guiaHija = document.getElementById('cGuiaHija').value.trim();
-  const manifiesto = document.getElementById('cManifiesto').value.trim();
+  const consignatario = state.consignatarios[key] || key;
+  const guiaHija = document.getElementById('cGuiaHija').value.trim().toUpperCase();
+  const estadoGuia = document.getElementById('cEstadoGuia').value;
+  const tipo = document.getElementById('cTipoRegimen').value;
+  const manifiesto = document.getElementById('cManifiesto').value.trim().toUpperCase();
   const bultos = parseInt(document.getElementById('cBultos').value, 10) || 1;
   const peso = parseFloat(document.getElementById('cPeso').value) || 0;
   const observacion = document.getElementById('cObservacion').value.trim();
 
   if (!guiaHija) {
-    alert('Completá la Guía hija.');
+    alert('Ingresá el número de Guía hija.');
     return;
   }
 
   const turnoAsignado = nextTurno();
-  const ahora = new Date();
-  const horaExacta = exactDateTimeStr();
+  const hoy = todayStr();
+  const fechaHora = exactDateTimeStr();
 
-  state.guias.unshift({
-    id: 'g_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+  const nuevaGuia = {
+    id: 'g_' + Date.now(),
     turno: turnoAsignado,
     guiaHija,
-    consignatario: consignatarioNombre,
-    consignatarioKey: sessionKey,
-    estadoGuia: 'CERRADA',
-    tipo: 'COURIER',
+    consignatario,
+    consignatarioKey: key,
+    estadoGuia,
+    tipo,
     manifiesto,
     bultos,
     peso,
@@ -4836,61 +4821,93 @@ function crearSolicitudConsignatario() {
     pesoNeto: 0,
     obsPeso: '',
     ecommersChecked: false,
-    fechaHoraCarga: horaExacta,
-    timestampCarga: ahora.getTime(),
-    fechaCreacion: todayStr(),
-    fechaActualizacion: todayStr(),
+    fechaHoraCarga: fechaHora,
+    fechaCreacion: hoy,
+    fechaActualizacion: hoy,
     fechaUbicacion: '',
     fechaLiberacion: '',
     observacion
-  });
+  };
 
+  state.guias.unshift(nuevaGuia);
   state.activeConsignatarioTab = 'fase1';
   saveState();
+  guardarGuiaEnSupabase(nuevaGuia);
   limpiarFormConsignatario();
   renderAll();
-  alert(`✅ Solicitud cargada con Turno ${turnoAsignado} (${horaExacta}) para ${consignatarioNombre}.`);
+  alert(`✅ Solicitud cargada con Turno ${turnoAsignado} para ${consignatario}.`);
 }
 
 function limpiarFormConsignatario() {
   document.getElementById('cGuiaHija').value = '';
+  document.getElementById('cEstadoGuia').value = 'CERRADA';
+  document.getElementById('cTipoRegimen').value = 'COURIER';
   document.getElementById('cManifiesto').value = '';
   document.getElementById('cBultos').value = '';
   document.getElementById('cPeso').value = '';
   document.getElementById('cObservacion').value = '';
-  document.getElementById('cEstadoGuia').value = 'CERRADA';
-  document.getElementById('cTipoRegimen').value = 'COURIER';
   evaluarRequisitosGuiaConsignatario();
 }
 
+function limpiarFiltrosConsignatario() {
+  document.getElementById('filtroConsignatarioTexto').value = '';
+  document.getElementById('filtroConsignatarioFecha').value = '';
+  document.getElementById('filtroConsignatarioEstado').value = 'TODOS';
+  renderConsignatarioView();
+}
+
+function switchConsignatarioTab(tab) {
+  state.activeConsignatarioTab = tab;
+  saveState();
+  renderConsignatarioView();
+}
+
+function refrescarVistaConsignatario() {
+  refrescarTodo();
+}
+
 function eliminarGuiaConsignatario(id) {
-  const sessionKey = state.consignatarioSessionKey;
-  if (!sessionKey) return;
+  const key = state.consignatarioSessionKey;
+  if (!key) return;
   const g = state.guias.find(x => x.id === id);
   if (!g) return;
-  if ((g.consignatarioKey || normTenant(g.consignatario)) !== sessionKey) {
-    alert('⛔ Solo podés eliminar guías pertenecientes a tu propia cuenta.');
+  if ((g.consignatarioKey || normTenant(g.consignatario)) !== key) {
+    alert('⛔ Solo podés operar sobre guías de tu cuenta.');
     return;
   }
-  if (g.fase > 1) {
-    alert('⛔ Esta guía ya fue programada y pasó a Movimiento Interno (Fase 2+). Ya no puede eliminarse desde el portal.');
+  if (Number(g.fase) >= 2) {
+    alert('⛔ Esta guía ya fue programada / está en movimiento (Fase 2 o superior) y no puede eliminarse desde el portal.');
     return;
   }
-  if (!confirm(`¿Eliminar la solicitud del turno ${g.turno} · Guía ${g.guiaHija}?`)) return;
+  if (!confirm(`¿Eliminar la solicitud con Turno ${g.turno || ''} · Guía ${g.guiaHija}?`)) return;
   state.guias = state.guias.filter(x => x.id !== id);
   saveState();
+  eliminarGuiaEnSupabase(id);
   renderAll();
 }
 
-function turnoNum(g) {
-  const m = /(\d+)/.exec(g.turno || '');
+function badgeFaseHtml(fase, liberada) {
+  if (liberada || Number(fase) === 4) {
+    return `<span class="badge-fase f4">🔓 Fase 4 · Espacio Liberado</span>`;
+  }
+  if (Number(fase) === 3) {
+    return `<span class="badge-fase f3">✅ Fase 3 · Ubicada en Box</span>`;
+  }
+  if (Number(fase) === 2) {
+    return `<span class="badge-fase f2">🚚 Fase 2 · Movimiento Interno</span>`;
+  }
+  return `<span class="badge-fase f1">📥 Fase 1 · En Turnero</span>`;
+}
+
+function turnoNumero(turnoStr) {
+  const m = /(\d+)/.exec(String(turnoStr || ''));
   return m ? parseInt(m[1], 10) : 999999;
 }
 
 function ordenarPorTurnoYHora(a, b) {
-  const diffTurno = turnoNum(a) - turnoNum(b);
+  const diffTurno = turnoNumero(a.turno) - turnoNumero(b.turno);
   if (diffTurno !== 0) return diffTurno;
-  return (Number(a.timestampCarga) || 0) - (Number(b.timestampCarga) || 0);
+  return String(a.fechaHoraCarga || a.id || '').localeCompare(String(b.fechaHoraCarga || b.id || ''));
 }
 
 function renderConsignatarioView() {
@@ -4902,90 +4919,31 @@ function renderConsignatarioView() {
     authScreen.classList.remove('hidden');
     portalScreen.classList.add('hidden');
     switchAuthMode(state.authMode || 'login');
-    validarCredencialRegistroEnVivo();
     return;
   }
 
   authScreen.classList.add('hidden');
   portalScreen.classList.remove('hidden');
-  applyConsignatarioLayoutState();
-  applyConsignatarioChatState();
 
   const user = state.consignatarioUsers[sessionKey];
-  const nombreCons = state.consignatarios[sessionKey] || user.razonSocial;
-  document.getElementById('cConsignatarioNombre').value = nombreCons;
+  const nombreConsignatario = state.consignatarios[sessionKey] || user.razonSocial || sessionKey;
+
+  document.getElementById('cConsignatarioNombre').value = `${nombreConsignatario} (${user.credencial})`;
+  document.getElementById('lblUltimaActualizacion').textContent = `Actualizado: ${exactDateTimeStr()}`;
   document.getElementById('barraSesionConsignatario').innerHTML = `
-    <div class="flex-row" style="align-items:center;">
-      <img src="${DEFAULT_AVATAR_SRC}" alt="${nombreCons}" class="avatar-sm" onerror="this.style.display='none'" />
+    <div class="flex-row" style="gap:10px;">
+      <img src="${DEFAULT_AVATAR_SRC}" alt="${nombreConsignatario}" class="avatar-sm" onerror="this.style.display='none'" />
       <div>
-        <div>🔒 <b>Cuenta activa:</b> <span class="tag-pill">${nombreCons}</span> · Credencial: <code>${user.credencial}</code></div>
-        <div style="font-size:var(--fs-label); color:var(--text-muted); margin-top:2px;">Contacto: ${user.contacto} · ${user.telefono} · ${user.email}</div>
+        <strong style="color:var(--lime-bright);">🏢 Cuenta: ${nombreConsignatario}</strong>
+        <span style="font-size:var(--fs-label); color:var(--text-muted);"> · Contacto: ${user.contacto} · Credencial: <code>${user.credencial}</code></span>
       </div>
     </div>
-    <span style="font-size:var(--fs-label); color:var(--text-muted);">Aislamiento activo: solo ves tus guías, chat y perfil</span>
+    <span class="tag-pill">🔒 Aislamiento activo: solo ves tus guías y tu chat</span>
   `;
 
   evaluarRequisitosGuiaConsignatario();
-
-  const propias = state.guias.filter(g => (g.consignatarioKey || normTenant(g.consignatario)) === sessionKey);
-  const txt = (document.getElementById('filtroConsignatarioTexto')?.value || '').trim().toLowerCase();
-  const fFecha = document.getElementById('filtroConsignatarioFecha')?.value || '';
-  const fEstado = document.getElementById('filtroConsignatarioEstado')?.value || 'TODOS';
-
-  const filtradas = propias.filter(g => {
-    if (txt) {
-      const match =
-        String(g.guiaHija || '').toLowerCase().includes(txt) ||
-        String(g.manifiesto || '').toLowerCase().includes(txt) ||
-        String(g.turno || '').toLowerCase().includes(txt);
-      if (!match) return false;
-    }
-    if (fFecha && g.fechaCreacion !== fFecha) return false;
-    if (fEstado === 'FASE_1' && (g.fase !== 1 || g.espacioLiberado)) return false;
-    if (fEstado === 'FASE_2' && (g.fase !== 2 || g.espacioLiberado)) return false;
-    if (fEstado === 'FASE_3' && (g.fase !== 3 || g.espacioLiberado)) return false;
-    if (fEstado === 'LIBERADA' && !g.espacioLiberado) return false;
-    return true;
-  });
-
-  const f1 = filtradas.filter(g => g.fase === 1 && !g.espacioLiberado).sort(ordenarPorTurnoYHora);
-  const f2 = filtradas.filter(g => g.fase === 2 && !g.espacioLiberado).sort(ordenarPorTurnoYHora);
-  const f3 = filtradas.filter(g => (g.fase >= 3 || g.espacioLiberado)).sort(ordenarPorTurnoYHora);
-
-  document.getElementById('cntFase1').textContent = f1.length;
-  document.getElementById('cntFase2').textContent = f2.length;
-  document.getElementById('cntFase3').textContent = f3.length;
-  const sideConsGuias = document.getElementById('sideCntConsGuias');
-  if (sideConsGuias) sideConsGuias.textContent = propias.length;
-
-  const activeTab = state.activeConsignatarioTab || 'fase1';
-  document.getElementById('btnSubFase1').classList.toggle('active', activeTab === 'fase1');
-  document.getElementById('btnSubFase2').classList.toggle('active', activeTab === 'fase2');
-  document.getElementById('btnSubFase3').classList.toggle('active', activeTab === 'fase3');
-
-  document.getElementById('subConsignatarioFase1').classList.toggle('hidden', activeTab !== 'fase1');
-  document.getElementById('subConsignatarioFase2').classList.toggle('hidden', activeTab !== 'fase2');
-  document.getElementById('subConsignatarioFase3').classList.toggle('hidden', activeTab !== 'fase3');
-
-  document.getElementById('listaConsignatarioFase1').innerHTML = f1.length
-    ? f1.map(g => renderCardConsignatario(g, true)).join('')
-    : `<div class="empty-box">No tenés solicitudes pendientes en Fase 1 con los filtros actuales.</div>`;
-
-  document.getElementById('listaConsignatarioFase2').innerHTML = f2.length
-    ? f2.map(g => renderCardConsignatario(g, false)).join('')
-    : `<div class="empty-box">No tenés guías en Fase 2 (Movimiento Interno) con los filtros actuales.</div>`;
-
-  document.getElementById('listaConsignatarioFase3').innerHTML = f3.length
-    ? f3.map(g => renderCardConsignatario(g, false)).join('')
-    : `<div class="empty-box">No tenés guías finalizadas en Box o liberadas con los filtros actuales.</div>`;
-
-  const msgs = (state.consultasConsignatario || []).filter(m =>
-    m.consignatarioKey === sessionKey && !esMensajeOcultoParaRol(m, 'CONSIGNATARIO')
-  );
-  const unreadCons = contarNoLeidosConsignatario(sessionKey);
-  const badgeConsChat = document.getElementById('cntChatConsignatarioUnread');
-  badgeConsChat.textContent = unreadCons;
-  badgeConsChat.classList.toggle('hidden', unreadCons === 0);
+  applyConsignatarioLayoutState();
+  applyConsignatarioChatState();
 
   const btnSelCons = document.getElementById('btnToggleSelectConsChat');
   const selBarCons = document.getElementById('consignatarioSelectBar');
@@ -4996,108 +4954,153 @@ function renderConsignatarioView() {
   if (lblSelCons) lblSelCons.textContent = `${chatDeleteUiState.consSelectedIds.size} mensaje(s) seleccionado(s)`;
   if (btnBorrarCons) btnBorrarCons.disabled = chatDeleteUiState.consSelectedIds.size === 0;
 
-  const chatBox = document.getElementById('listaConsultasConsignatario');
-  chatBox.innerHTML = msgs.length
-    ? msgs.map(m => {
-      const isAdminMsg = m.remitenteTipo === 'ADMIN';
-      const estadoLectura = isAdminMsg
-        ? (m.leidoPorConsignatario ? `<span class="read-tick">✓✓ Leído</span>` : `<span class="unread-dot">● No leído</span>`)
-        : (m.leidoPorAdmin ? `<span class="read-tick">✓✓ Leído por TCA Admin</span>` : `<span>✓ Enviado</span>`);
-      const isSel = chatDeleteUiState.consSelectedIds.has(m.id);
-      const clickHandler = chatDeleteUiState.consSelectMode ? `onclick="toggleMensajeSeleccionCons('${m.id}')"` : '';
+  const propias = state.guias.filter(g => (g.consignatarioKey || normTenant(g.consignatario)) === sessionKey);
+  const cntSideCons = document.getElementById('sideCntConsGuias');
+  if (cntSideCons) cntSideCons.textContent = propias.length;
+
+  const txtFiltro = (document.getElementById('filtroConsignatarioTexto').value || '').trim().toUpperCase();
+  const fechaFiltro = document.getElementById('filtroConsignatarioFecha').value || '';
+  const estadoFiltro = document.getElementById('filtroConsignatarioEstado').value || 'TODOS';
+
+  const filtradas = propias.filter(g => {
+    if (txtFiltro) {
+      const hay = `${g.turno || ''} ${g.guiaHija || ''} ${g.manifiesto || ''} ${g.box || ''}`.toUpperCase();
+      if (!hay.includes(txtFiltro)) return false;
+    }
+    if (fechaFiltro && g.fechaCreacion !== fechaFiltro) return false;
+    if (estadoFiltro === 'FASE_1' && Number(g.fase) !== 1) return false;
+    if (estadoFiltro === 'FASE_2' && Number(g.fase) !== 2) return false;
+    if (estadoFiltro === 'FASE_3' && (Number(g.fase) !== 3 || g.espacioLiberado)) return false;
+    if (estadoFiltro === 'LIBERADA' && !g.espacioLiberado && Number(g.fase) !== 4) return false;
+    return true;
+  });
+
+  const f1 = filtradas.filter(g => Number(g.fase) === 1).sort(ordenarPorTurnoYHora);
+  const f2 = filtradas.filter(g => Number(g.fase) === 2).sort(ordenarPorTurnoYHora);
+  const f3 = filtradas.filter(g => Number(g.fase) >= 3).sort(ordenarPorTurnoYHora);
+
+  document.getElementById('cntFase1').textContent = f1.length;
+  document.getElementById('cntFase2').textContent = f2.length;
+  document.getElementById('cntFase3').textContent = f3.length;
+
+  const tab = state.activeConsignatarioTab || 'fase1';
+  document.getElementById('btnSubFase1').classList.toggle('active', tab === 'fase1');
+  document.getElementById('btnSubFase2').classList.toggle('active', tab === 'fase2');
+  document.getElementById('btnSubFase3').classList.toggle('active', tab === 'fase3');
+
+  document.getElementById('subConsignatarioFase1').classList.toggle('hidden', tab !== 'fase1');
+  document.getElementById('subConsignatarioFase2').classList.toggle('hidden', tab !== 'fase2');
+  document.getElementById('subConsignatarioFase3').classList.toggle('hidden', tab !== 'fase3');
+
+  const cardGuiaConsHtml = (g, puedeEliminar) => `
+    <div class="guia-item ${g.problemaPeso ? 'weight-issue' : ''}">
+      <div class="guia-meta">
+        <div class="guia-title">
+          <span class="turno-badge">${g.turno || 'S/T'}</span>
+          <span>Guía ${g.guiaHija}</span>
+          ${badgeFaseHtml(g.fase, g.espacioLiberado)}
+          ${g.problemaPeso ? `<span class="tag-warn">⚠️ Obs. Balanza (Neto: ${g.pesoNeto ?? 0} kg)</span>` : ''}
+          ${g.espacioLiberado ? `<span class="tag-liberada">🔓 Espacio Liberado</span>` : ''}
+        </div>
+        <div class="guia-sub">
+          Manifiesto: <b>${g.manifiesto || '-'}</b> · Bultos: <b>${g.bultos || 0}</b> · Peso: <b>${g.peso || 0} kg</b> · Estado: <b>${g.estadoGuia}</b> · Tipo: <b>${g.tipo}</b>
+        </div>
+        <div class="guia-sub">
+          🕒 Ingreso: <b>${g.fechaHoraCarga || g.fechaCreacion || '-'}</b>
+          ${g.origen ? ` · Origen: <b>${g.origen}</b>` : ''}
+          ${g.box ? ` · Box: <b>${g.box}</b>` : ''}
+          ${g.operario ? ` · Operario: <b>${g.operario}</b>` : ''}
+        </div>
+        ${g.observacion ? `<div class="guia-sub">📝 Obs: ${g.observacion}</div>` : ''}
+      </div>
+      <div class="flex-row">
+        ${puedeEliminar
+          ? `<button type="button" class="btn btn-danger btn-sm" onclick="eliminarGuiaConsignatario('${g.id}')">🗑️ Eliminar</button>`
+          : `<span style="font-size:var(--fs-micro); color:var(--text-muted);">En circuito operativo</span>`
+        }
+      </div>
+    </div>
+  `;
+
+  document.getElementById('listaConsignatarioFase1').innerHTML = f1.length
+    ? f1.map(g => cardGuiaConsHtml(g, true)).join('')
+    : `<div class="empty-box">No tenés guías pendientes en Fase 1 con los filtros actuales.</div>`;
+
+  document.getElementById('listaConsignatarioFase2').innerHTML = f2.length
+    ? f2.map(g => cardGuiaConsHtml(g, false)).join('')
+    : `<div class="empty-box">No tenés guías en Fase 2 (Movimiento Interno).</div>`;
+
+  document.getElementById('listaConsignatarioFase3').innerHTML = f3.length
+    ? f3.map(g => cardGuiaConsHtml(g, false)).join('')
+    : `<div class="empty-box">No tenés guías finalizadas en Box / Fase 3.</div>`;
+
+  const msgsCons = (state.consultasConsignatario || []).filter(m =>
+    m.consignatarioKey === sessionKey && !esMensajeOcultoParaRol(m, 'CONSIGNATARIO')
+  );
+  const chatListEl = document.getElementById('listaConsultasConsignatario');
+  chatListEl.innerHTML = msgsCons.length
+    ? msgsCons.map(m => {
+      const isOutgoing = m.remitenteTipo === 'CONSIGNATARIO';
+      const checked = chatDeleteUiState.consSelectedIds.has(m.id);
+      const tickHtml = isOutgoing
+        ? (m.leidoPorAdmin ? `<span class="read-tick">✓✓ Leído por Admin</span>` : `<span class="unread-dot">✓ Enviado</span>`)
+        : (m.leidoPorConsignatario ? `<span class="read-tick">✓ Leído</span>` : `<span class="unread-dot">● Nuevo</span>`);
       return `
-        <div class="chat-bubble ${isAdminMsg ? 'incoming' : 'outgoing'} ${chatDeleteUiState.consSelectMode ? 'selectable' : ''} ${isSel ? 'selected-for-delete' : ''}" ${clickHandler}>
+        <div class="chat-bubble ${isOutgoing ? 'outgoing' : 'incoming'} ${chatDeleteUiState.consSelectMode ? 'selectable' : ''} ${checked ? 'selected-for-delete' : ''}"
+          ${chatDeleteUiState.consSelectMode ? `onclick="toggleMensajeSeleccionCons('${m.id}')"` : ''}>
           <div class="chat-bubble-head">
             <span style="display:inline-flex; align-items:center; gap:6px;">
-              ${chatDeleteUiState.consSelectMode ? `<input type="checkbox" class="chat-msg-check" ${isSel ? 'checked' : ''} onclick="event.stopPropagation(); toggleMensajeSeleccionCons('${m.id}')" />` : ''}
+              ${chatDeleteUiState.consSelectMode ? `<input type="checkbox" class="chat-msg-check" ${checked ? 'checked' : ''} onclick="event.stopPropagation(); toggleMensajeSeleccionCons('${m.id}')" />` : ''}
               <img src="${DEFAULT_AVATAR_SRC}" alt="${m.autor}" class="avatar-mini" onerror="this.style.display='none'" />
               <span>${m.autor}</span>
             </span>
             <span class="tag-pill">${m.referencia || 'General'}</span>
           </div>
-          <div>${m.mensaje}</div>
+          <div style="color:#f8fafc;">${m.mensaje}</div>
           <div class="chat-bubble-foot">
             <span>🕒 ${m.fecha}</span>
             <span>·</span>
-            ${estadoLectura}
+            ${tickHtml}
           </div>
         </div>
       `;
     }).join('')
-    : `<div class="empty-box">Todavía no enviaste consultas en este hilo. Escribí arriba para comunicarte con TCA Admin.</div>`;
-  chatBox.scrollTop = chatBox.scrollHeight;
+    : `<div class="empty-box">Sin mensajes aún. Escribí arriba para iniciar conversación con TCA Admin.</div>`;
+  chatListEl.scrollTop = chatListEl.scrollHeight;
 
   renderLibroSugerencias();
-  document.getElementById('lblUltimaActualizacion').textContent = 'Actualizado: ' + exactDateTimeStr();
+  cargarFormularioPerfilConsignatario();
 }
 
-function renderCardConsignatario(g, puedeEliminar) {
-  const badge = g.espacioLiberado
-    ? `<span class="badge-fase f4">🔓 Espacio Liberado</span>`
-    : g.fase === 1
-      ? `<span class="badge-fase f1">Fase 1 · En Turnero</span>`
-      : g.fase === 2
-        ? `<span class="badge-fase f2">Fase 2 · Movimiento Interno</span>`
-        : `<span class="badge-fase f3">Fase 3 · Ubicada en Box</span>`;
-
-  const infoUbicacion = g.espacioLiberado
-    ? ` · <b>Espacio liberado</b> (${g.fechaLiberacion || g.fechaActualizacion})`
-    : g.fase >= 3
-      ? ` · Ubicada en: <b>${g.box || 'Sin box'}</b>`
-      : g.fase === 2
-        ? ` · Box destino: <b>${g.box || 'A definir'}</b>`
-        : '';
-
-  return `
-    <div class="guia-item">
-      <div class="guia-meta">
-        <div class="guia-title">
-          <span class="turno-badge">TURNO ${g.turno || '-'}</span>
-          <span>Guía ${g.guiaHija}</span>
-          ${badge}
-        </div>
-        <div class="guia-sub">🕒 Ingreso: <b>${g.fechaHoraCarga || g.fechaCreacion}</b> · Manifiesto: <b>${g.manifiesto || '-'}</b> · Bultos: <b>${g.bultos || '-'}</b> · Peso: <b>${g.peso || '-'} kg</b>${infoUbicacion}</div>
-        ${g.observacion ? `<div class="guia-sub">Obs: ${g.observacion}</div>` : ''}
-      </div>
-      <div class="flex-row">
-        ${puedeEliminar
-          ? `<button type="button" class="btn btn-danger btn-sm" onclick="eliminarGuiaConsignatario('${g.id}')">🗑️ Eliminar</button>`
-          : `<span style="font-size:var(--fs-micro); color:var(--text-muted);">🔒 En circuito operativo</span>`
-        }
-      </div>
-    </div>
-  `;
-}
-
-/* ================= FILTROS DE FECHA Y LIBERACIÓN DE ESPACIO (ADMIN) ================= */
+/* ================= FECHAS, LIBERACIÓN DE ESPACIO Y BANDEJA ADMIN ================= */
 function setPresetFecha(preset) {
   state.fechaPreset = preset;
   const hoy = todayStr();
-  const elExacta = document.getElementById('filtroFechaExacta');
-  const elDesde = document.getElementById('filtroFechaDesde');
-  const elHasta = document.getElementById('filtroFechaHasta');
+  const exactaEl = document.getElementById('filtroFechaExacta');
+  const desdeEl = document.getElementById('filtroFechaDesde');
+  const hastaEl = document.getElementById('filtroFechaHasta');
 
   if (preset === 'TODAS') {
-    elExacta.value = '';
-    elDesde.value = '';
-    elHasta.value = '';
+    exactaEl.value = '';
+    desdeEl.value = '';
+    hastaEl.value = '';
   } else if (preset === 'HOY') {
-    elExacta.value = hoy;
-    elDesde.value = hoy;
-    elHasta.value = hoy;
+    exactaEl.value = hoy;
+    desdeEl.value = hoy;
+    hastaEl.value = hoy;
   } else if (preset === '7D') {
     const d = new Date();
     d.setDate(d.getDate() - 7);
     const y = d.getFullYear();
     const m = String(d.getMonth() + 1).padStart(2, '0');
     const day = String(d.getDate()).padStart(2, '0');
-    elExacta.value = '';
-    elDesde.value = `${y}-${m}-${day}`;
-    elHasta.value = hoy;
+    exactaEl.value = '';
+    desdeEl.value = `${y}-${m}-${day}`;
+    hastaEl.value = hoy;
   } else if (preset === 'EXACTA') {
-    if (elExacta.value) {
-      elDesde.value = elExacta.value;
-      elHasta.value = elExacta.value;
+    if (exactaEl.value) {
+      desdeEl.value = exactaEl.value;
+      hastaEl.value = exactaEl.value;
     }
   }
 
@@ -5109,23 +5112,10 @@ function setPresetFecha(preset) {
   renderAdminView();
 }
 
-function getFechaGuiaSegunCriterio(g, criterio) {
+function obtenerFechaGuiaPorCriterio(g, criterio) {
   if (criterio === 'ubicacion') return g.fechaUbicacion || g.fechaActualizacion || g.fechaCreacion || '';
   if (criterio === 'creacion') return g.fechaCreacion || '';
   return g.fechaActualizacion || g.fechaUbicacion || g.fechaCreacion || '';
-}
-
-function pasaFiltroFechaAdmin(g) {
-  const criterio = document.getElementById('filtroFechaCampo')?.value || 'actualizacion';
-  const exacta = document.getElementById('filtroFechaExacta')?.value || '';
-  const desde = document.getElementById('filtroFechaDesde')?.value || '';
-  const hasta = document.getElementById('filtroFechaHasta')?.value || '';
-  const fVal = getFechaGuiaSegunCriterio(g, criterio);
-
-  if (exacta) return fVal === exacta;
-  if (desde && (!fVal || fVal < desde)) return false;
-  if (hasta && (!fVal || fVal > hasta)) return false;
-  return true;
 }
 
 function estaAusenteEnExport(g) {
@@ -5135,27 +5125,22 @@ function estaAusenteEnExport(g) {
   return !Object.prototype.hasOwnProperty.call(state.wmsIndex || {}, key);
 }
 
-function pasaFiltroLiberacionAdmin(g) {
-  const modo = document.getElementById('filtroLiberacionEspacio')?.value || 'TODOS';
-  const ausente = estaAusenteEnExport(g);
-  if (modo === 'LIBERADAS') return Boolean(g.espacioLiberado || g.fase === 4);
-  if (modo === 'PENDIENTES_LIBERAR') return !g.espacioLiberado && (g.fase === 3 || ausente);
-  if (modo === 'ACTIVAS_SIN_LIBERAR') return !g.espacioLiberado && g.fase < 4;
-  return true;
-}
-
-function liberarEspacioGuia(id) {
+function liberarEspacioGuia(id, motivoTexto) {
   if (!hasValidAdminSession()) return;
   const g = state.guias.find(x => x.id === id);
   if (!g) return;
-  const boxPrevio = g.box || g.boxAnterior || '';
+  if (!g.box && g.boxAnterior) {
+    g.box = g.boxAnterior;
+  }
   g.espacioLiberado = true;
   g.fase = 4;
-  g.boxAnterior = boxPrevio;
-  g.box = '';
   g.fechaLiberacion = todayStr();
   g.fechaActualizacion = todayStr();
+  if (motivoTexto) {
+    g.observacion = g.observacion ? `${g.observacion} | ${motivoTexto}` : motivoTexto;
+  }
   saveState();
+  guardarGuiaEnSupabase(g);
   renderAll();
 }
 
@@ -5164,146 +5149,71 @@ function restaurarEspacioGuia(id) {
   const g = state.guias.find(x => x.id === id);
   if (!g) return;
   g.espacioLiberado = false;
-  g.box = g.box || g.boxAnterior || 'TUC-01';
   g.fase = g.box ? 3 : 2;
+  g.fechaLiberacion = '';
   g.fechaActualizacion = todayStr();
   saveState();
+  guardarGuiaEnSupabase(g);
   renderAll();
 }
 
 function liberarAusentesEnExport() {
   if (!hasValidAdminSession()) return;
   if (!state.wmsHasExport) {
-    alert('Primero importá un archivo Export WMS (.xlsx / .csv) desde "📥 Importar / Exportar".');
+    alert('Primero importá un archivo Export WMS (.xlsx / .csv) desde la barra superior "📥 Importar / Exportar".');
     return;
   }
-  const candidatos = state.guias.filter(g => !g.espacioLiberado && estaAusenteEnExport(g));
-  if (!candidatos.length) {
-    alert('No se encontraron guías activas ausentes en el Export WMS actual.');
+  const ausentes = state.guias.filter(g => !g.espacioLiberado && Number(g.fase) >= 2 && estaAusenteEnExport(g));
+  if (!ausentes.length) {
+    alert('No se detectaron guías activas ausentes en el Export WMS actual.');
     return;
   }
-  if (!confirm(`Se detectaron ${candidatos.length} guía(s) activa(s) que ya NO figuran en el Export WMS. ¿Marcar su espacio como LIBERADO?`)) return;
+  if (!confirm(`Se detectaron ${ausentes.length} guía(s) que ya no figuran en el Export WMS. ¿Marcar liberación de espacio (Fase 4)?`)) return;
 
-  const hoy = todayStr();
-  candidatos.forEach(g => {
-    g.boxAnterior = g.box || g.boxAnterior || '';
-    g.box = '';
+  ausentes.forEach(g => {
     g.espacioLiberado = true;
     g.fase = 4;
-    g.fechaLiberacion = hoy;
-    g.fechaActualizacion = hoy;
+    g.fechaLiberacion = todayStr();
+    g.fechaActualizacion = todayStr();
+    g.observacion = g.observacion ? `${g.observacion} | Liberada por ausencia en Export WMS` : 'Liberada por ausencia en Export WMS';
+    guardarGuiaEnSupabase(g);
   });
   saveState();
   renderAll();
-  alert(`✅ Espacio liberado en ${candidatos.length} guía(s) ausente(s) en el Export WMS.`);
-}
-
-/* ================= BARRA LATERAL Y ACORDEONES DE ADMIN ================= */
-function toggleAdminSidebar() {
-  if (!hasValidAdminSession()) return;
-  state.adminSidebarCollapsed = !state.adminSidebarCollapsed;
-  saveState();
-  applyAdminLayoutState();
-}
-
-function applyAdminLayoutState() {
-  const grid = document.getElementById('adminWorkspaceGrid');
-  const side = document.getElementById('adminSidebar');
-  if (!grid || !side) return;
-  grid.classList.toggle('sidebar-collapsed', Boolean(state.adminSidebarCollapsed));
-  side.classList.toggle('hidden', Boolean(state.adminSidebarCollapsed));
-
-  Object.entries(state.adminAccordions || {}).forEach(([secId, isOpen]) => {
-    const body = document.getElementById(`body_${secId}`);
-    const ico = document.getElementById(`ico_${secId}`);
-    if (body) body.classList.toggle('hidden', !isOpen);
-    if (ico) ico.classList.toggle('open', Boolean(isOpen));
-  });
-
-  if (state.adminAccordions.secChatAdmin && state.adminActiveChatKey && hasValidAdminSession()) {
-    marcarLeidosParaAdmin(state.adminActiveChatKey, false);
-  }
-}
-
-function toggleAccordion(secId) {
-  if (!hasValidAdminSession()) return;
-  const current = Boolean(state.adminAccordions[secId]);
-  state.adminAccordions[secId] = !current;
-  saveState();
-  applyAdminLayoutState();
-  if (secId === 'secChatAdmin' && !current) {
-    renderChatAdmin();
-    actualizarBadgesGlobalesChat();
-  }
-  if (secId === 'secLibroSugerencias' && !current) {
-    renderLibroSugerencias();
-  }
-}
-
-function setAllAdminAccordions(expand) {
-  if (!hasValidAdminSession()) return;
-  Object.keys(state.adminAccordions).forEach(k => {
-    state.adminAccordions[k] = Boolean(expand);
-  });
-  saveState();
-  applyAdminLayoutState();
-  if (expand) {
-    renderChatAdmin();
-    renderLibroSugerencias();
-    actualizarBadgesGlobalesChat();
-  }
-}
-
-function irASeccionAdmin(secId) {
-  if (!hasValidAdminSession()) return;
-  state.adminAccordions[secId] = true;
-  saveState();
-  applyAdminLayoutState();
-  if (secId === 'secChatAdmin') {
-    renderChatAdmin();
-    actualizarBadgesGlobalesChat();
-  }
-  if (secId === 'secLibroSugerencias') {
-    renderLibroSugerencias();
-  }
-  const el = document.getElementById(secId);
-  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-}
-
-/* ================= ADMIN BANDEJA Y OPERACIONES ================= */
-function switchAdminBandejaTab(tab) {
-  state.activeAdminBandejaTab = tab;
-  saveState();
-  renderAdminView();
+  alert(`🔓 Espacio liberado en ${ausentes.length} guía(s).`);
 }
 
 function crearGuiaManualAdmin() {
   if (!hasValidAdminSession()) return;
-  const guiaHija = document.getElementById('admGuia').value.trim();
-  const consRaw = document.getElementById('admConsignatario').value.trim().toUpperCase();
-  if (!guiaHija || !consRaw) {
-    alert('Completá Guía hija y Consignatario.');
+  const guiaHija = document.getElementById('admGuia').value.trim().toUpperCase();
+  const consignatario = document.getElementById('admConsignatario').value.trim().toUpperCase();
+  const estadoGuia = document.getElementById('admEstadoGuia').value;
+  const tipo = document.getElementById('admTipoRegimen').value;
+  const manifiesto = document.getElementById('admManifiesto').value.trim().toUpperCase();
+  const bultos = parseInt(document.getElementById('admBultos').value, 10) || 1;
+  const peso = parseFloat(document.getElementById('admPeso').value) || 0;
+  const lpns = document.getElementById('admLpns').value.split(',').map(s => s.trim().toUpperCase()).filter(Boolean);
+
+  if (!guiaHija || !consignatario) {
+    alert('Completá al menos Guía hija y Consignatario.');
     return;
   }
-  const consKey = normTenant(consRaw);
-  state.consignatarios[consKey] = consRaw;
 
-  const lpnsRaw = document.getElementById('admLpns').value.trim();
-  const lpns = lpnsRaw ? lpnsRaw.split(',').map(s => s.trim()).filter(Boolean) : [];
-  const turnoAsignado = nextTurno();
-  const horaExacta = exactDateTimeStr();
+  const key = normTenant(consignatario);
+  if (key) state.consignatarios[key] = consignatario;
 
-  state.guias.unshift({
-    id: 'g_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-    turno: turnoAsignado,
+  const hoy = todayStr();
+  const nuevaGuia = {
+    id: 'g_' + Date.now(),
+    turno: nextTurno(),
     guiaHija,
-    consignatario: consRaw,
-    consignatarioKey: consKey,
-    estadoGuia: document.getElementById('admEstadoGuia').value,
-    tipo: document.getElementById('admTipoRegimen').value,
-    manifiesto: document.getElementById('admManifiesto').value.trim(),
-    bultos: parseInt(document.getElementById('admBultos').value, 10) || 1,
-    peso: parseFloat(document.getElementById('admPeso').value) || 0,
+    consignatario,
+    consignatarioKey: key,
+    estadoGuia,
+    tipo,
+    manifiesto,
+    bultos,
+    peso,
     lpns,
     origen: '',
     box: '',
@@ -5319,69 +5229,139 @@ function crearGuiaManualAdmin() {
     pesoNeto: 0,
     obsPeso: '',
     ecommersChecked: false,
-    fechaHoraCarga: horaExacta,
-    timestampCarga: Date.now(),
-    fechaCreacion: todayStr(),
-    fechaActualizacion: todayStr(),
+    fechaHoraCarga: exactDateTimeStr(),
+    fechaCreacion: hoy,
+    fechaActualizacion: hoy,
     fechaUbicacion: '',
     fechaLiberacion: '',
-    observacion: ''
-  });
+    observacion: 'Cargada manualmente en Admin'
+  };
 
-  ['admGuia', 'admConsignatario', 'admManifiesto', 'admBultos', 'admPeso', 'admLpns'].forEach(id => {
-    document.getElementById(id).value = '';
-  });
+  state.guias.unshift(nuevaGuia);
   state.activeAdminBandejaTab = 'fase1';
   saveState();
-  renderAll();
-}
+  guardarGuiaEnSupabase(nuevaGuia);
 
-function enviarDirectoAWarehouse(id) {
-  if (!hasValidAdminSession()) return;
-  const g = state.guias.find(x => x.id === id);
-  if (!g) return;
-  g.fase = 2;
-  g.espacioLiberado = false;
-  g.fechaActualizacion = todayStr();
-  saveState();
+  document.getElementById('admGuia').value = '';
+  document.getElementById('admConsignatario').value = '';
+  document.getElementById('admManifiesto').value = '';
+  document.getElementById('admBultos').value = '';
+  document.getElementById('admPeso').value = '';
+  document.getElementById('admLpns').value = '';
+
   renderAll();
 }
 
 function eliminarGuiaAdmin(id) {
   if (!hasValidAdminSession()) return;
   if (!confirm('¿Eliminar esta guía del registro?')) return;
-  state.guias = state.guias.filter(x => x.id !== id);
-  state.ecommersSelectedIds = state.ecommersSelectedIds.filter(x => x !== id);
+  state.guias = state.guias.filter(g => g.id !== id);
   saveState();
+  eliminarGuiaEnSupabase(id);
   renderAll();
+}
+
+function toggleAccordion(secId) {
+  if (!hasValidAdminSession()) return;
+  const current = Boolean(state.adminAccordions[secId]);
+  state.adminAccordions[secId] = !current;
+  saveState();
+  applyAdminLayoutState();
+}
+
+function setAllAdminAccordions(expand) {
+  if (!hasValidAdminSession()) return;
+  Object.keys(state.adminAccordions).forEach(k => {
+    state.adminAccordions[k] = Boolean(expand);
+  });
+  saveState();
+  applyAdminLayoutState();
+}
+
+function toggleAdminSidebar() {
+  if (!hasValidAdminSession()) return;
+  state.adminSidebarCollapsed = !state.adminSidebarCollapsed;
+  saveState();
+  applyAdminLayoutState();
+}
+
+function irASeccionAdmin(secId) {
+  if (!hasValidAdminSession()) return;
+  state.adminAccordions[secId] = true;
+  saveState();
+  applyAdminLayoutState();
+  const el = document.getElementById(secId);
+  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function applyAdminLayoutState() {
+  const grid = document.getElementById('adminWorkspaceGrid');
+  const side = document.getElementById('adminSidebar');
+  if (grid && side) {
+    grid.classList.toggle('sidebar-collapsed', Boolean(state.adminSidebarCollapsed));
+    side.classList.toggle('hidden', Boolean(state.adminSidebarCollapsed));
+  }
+  Object.entries(state.adminAccordions || {}).forEach(([secId, isOpen]) => {
+    const body = document.getElementById(`body_${secId}`);
+    const ico = document.getElementById(`ico_${secId}`);
+    if (body) body.classList.toggle('hidden', !isOpen);
+    if (ico) ico.classList.toggle('open', Boolean(isOpen));
+  });
+}
+
+function switchAdminBandejaTab(tab) {
+  if (!['fase1', 'fase2', 'fase3', 'fase4'].includes(tab)) return;
+  state.activeAdminBandejaTab = tab;
+  saveState();
+  renderAdminView();
 }
 
 function renderAdminView() {
   const authScreen = document.getElementById('adminAuthScreen');
-  const panelScreen = document.getElementById('adminAuthenticatedPanel');
+  const authPanel = document.getElementById('adminAuthenticatedPanel');
 
   if (!hasValidAdminSession()) {
     authScreen.classList.remove('hidden');
-    panelScreen.classList.add('hidden');
+    authPanel.classList.add('hidden');
     return;
   }
 
   authScreen.classList.add('hidden');
-  panelScreen.classList.remove('hidden');
+  authPanel.classList.remove('hidden');
   applyAdminLayoutState();
+  applyTopImportExportDrawerState();
 
-  const filtradas = state.guias.filter(g => pasaFiltroFechaAdmin(g) && pasaFiltroLiberacionAdmin(g));
+  const criterioFecha = document.getElementById('filtroFechaCampo').value || 'actualizacion';
+  const fExacta = document.getElementById('filtroFechaExacta').value || '';
+  const fDesde = document.getElementById('filtroFechaDesde').value || '';
+  const fHasta = document.getElementById('filtroFechaHasta').value || '';
+  const fLib = document.getElementById('filtroLiberacionEspacio').value || 'TODOS';
 
-  const f1 = filtradas.filter(g => g.fase === 1 && !g.espacioLiberado).sort(ordenarPorTurnoYHora);
-  const f2 = filtradas.filter(g => g.fase === 2 && !g.espacioLiberado).sort(ordenarPorTurnoYHora);
-  const f3 = filtradas.filter(g => g.fase === 3 && !g.espacioLiberado).sort(ordenarPorTurnoYHora);
-  const f4 = filtradas.filter(g => g.fase === 4 || g.espacioLiberado).sort(ordenarPorTurnoYHora);
+  const filtradas = state.guias.filter(g => {
+    const fechaRef = obtenerFechaGuiaPorCriterio(g, criterioFecha);
+    if (fExacta && fechaRef !== fExacta) return false;
+    if (fDesde && (!fechaRef || fechaRef < fDesde)) return false;
+    if (fHasta && (!fechaRef || fechaRef > fHasta)) return false;
 
-  document.getElementById('cntAdminFase1').textContent = f1.length;
-  document.getElementById('cntAdminFase2').textContent = f2.length;
-  document.getElementById('cntAdminFase3').textContent = f3.length;
-  document.getElementById('cntAdminFase4').textContent = f4.length;
+    const liberada = Boolean(g.espacioLiberado || Number(g.fase) === 4);
+    const ausente = estaAusenteEnExport(g);
+
+    if (fLib === 'LIBERADAS' && !liberada) return false;
+    if (fLib === 'PENDIENTES_LIBERAR' && (liberada || (Number(g.fase) < 3 && !ausente))) return false;
+    if (fLib === 'ACTIVAS_SIN_LIBERAR' && liberada) return false;
+    return true;
+  });
+
+  const gf1 = filtradas.filter(g => Number(g.fase) === 1 && !g.espacioLiberado).sort(ordenarPorTurnoYHora);
+  const gf2 = filtradas.filter(g => Number(g.fase) === 2 && !g.espacioLiberado).sort(ordenarPorTurnoYHora);
+  const gf3 = filtradas.filter(g => Number(g.fase) === 3 && !g.espacioLiberado).sort(ordenarPorTurnoYHora);
+  const gf4 = filtradas.filter(g => g.espacioLiberado || Number(g.fase) === 4).sort(ordenarPorTurnoYHora);
+
   document.getElementById('sideCntBandeja').textContent = filtradas.length;
+  document.getElementById('cntAdminFase1').textContent = gf1.length;
+  document.getElementById('cntAdminFase2').textContent = gf2.length;
+  document.getElementById('cntAdminFase3').textContent = gf3.length;
+  document.getElementById('cntAdminFase4').textContent = gf4.length;
 
   const activeTab = state.activeAdminBandejaTab || 'fase1';
   document.getElementById('btnAdminFase1').classList.toggle('active', activeTab === 'fase1');
@@ -5394,163 +5374,312 @@ function renderAdminView() {
   document.getElementById('subAdminBandejaFase3').classList.toggle('hidden', activeTab !== 'fase3');
   document.getElementById('subAdminBandejaFase4').classList.toggle('hidden', activeTab !== 'fase4');
 
-  document.getElementById('listaAdminBandejaFase1').innerHTML = f1.length
-    ? f1.map(g => renderCardAdmin(g)).join('')
-    : `<div class="empty-box">No hay solicitudes en Fase 1 con el filtro actual.</div>`;
+  const cardAdminHtml = (g) => {
+    const liberada = Boolean(g.espacioLiberado || Number(g.fase) === 4);
+    const ausente = estaAusenteEnExport(g);
+    const wmsMatch = buscarEnWms(g.guiaHija);
+    const lpnTxt = (g.lpns && g.lpns.length) ? g.lpns.join(', ') : (wmsMatch?.lpns?.length ? wmsMatch.lpns.join(', ') : 'Sin LPN');
 
-  document.getElementById('listaAdminBandejaFase2').innerHTML = f2.length
-    ? f2.map(g => renderCardAdmin(g)).join('')
-    : `<div class="empty-box">No hay guías en Fase 2 (Movimiento Warehouse) con el filtro actual.</div>`;
+    return `
+      <div class="guia-item ${g.problemaPeso ? 'weight-issue' : ''}">
+        <div class="guia-meta">
+          <div class="guia-title">
+            <span class="turno-badge">${g.turno || 'S/T'}</span>
+            <span>Guía ${g.guiaHija}</span>
+            <span class="tag-pill">${g.consignatario}</span>
+            ${badgeFaseHtml(g.fase, liberada)}
+            ${ausente && !liberada ? `<span class="tag-warn">⚠️ Ausente en Export WMS</span>` : ''}
+            ${g.problemaPeso ? `<span class="tag-warn">⚠️ Balanza: ${g.pesoBalanza}kg - TARA ${g.tara}kg = Neto ${g.pesoNeto}kg</span>` : ''}
+          </div>
+          <div class="guia-sub">
+            Manifiesto: <b>${g.manifiesto || '-'}</b> · Bultos: <b>${g.bultos || 0}</b> · Peso: <b>${g.peso || 0} kg</b> · LPN: <code>${lpnTxt}</code>
+          </div>
+          <div class="guia-sub">
+            🕒 Carga: <b>${g.fechaHoraCarga || g.fechaCreacion || '-'}</b> · Act: <b>${g.fechaActualizacion || '-'}</b>
+            ${g.origen ? ` · Origen: <b>${g.origen}</b>` : ''}
+            ${g.box ? ` · Box: <b>${g.box}</b>` : ''}
+            ${g.operario ? ` · Operario: <b>${g.operario}</b>` : ''}
+            ${g.fechaLiberacion ? ` · 🔓 Liberada: <b>${g.fechaLiberacion}</b>` : ''}
+          </div>
+          ${g.observacion ? `<div class="guia-sub">📝 ${g.observacion}</div>` : ''}
+        </div>
+        <div class="flex-row">
+          <button type="button" class="btn btn-sky btn-sm" onclick="abrirModalEditar('${g.id}')">✏️ Programar / Editar</button>
+          ${!liberada && Number(g.fase) >= 2
+            ? `<button type="button" class="btn btn-teal btn-sm" onclick="liberarEspacioGuia('${g.id}', 'Liberación de espacio registrada por Admin')">🔓 Liberar Espacio</button>`
+            : ''
+          }
+          ${liberada
+            ? `<button type="button" class="btn btn-amber btn-sm" onclick="restaurarEspacioGuia('${g.id}')">↩️ Reabrir</button>`
+            : ''
+          }
+          <button type="button" class="btn btn-danger btn-sm" onclick="eliminarGuiaAdmin('${g.id}')">🗑️</button>
+        </div>
+      </div>
+    `;
+  };
 
-  document.getElementById('listaAdminBandejaFase3').innerHTML = f3.length
-    ? f3.map(g => renderCardAdmin(g)).join('')
-    : `<div class="empty-box">No hay guías en Fase 3 (En Box / Finalizada) con el filtro actual.</div>`;
+  document.getElementById('listaAdminBandejaFase1').innerHTML = gf1.length
+    ? gf1.map(cardAdminHtml).join('')
+    : `<div class="empty-box">No hay guías en Fase 1 (Solicitud Cargada) con los filtros actuales.</div>`;
 
-  document.getElementById('listaAdminBandejaFase4').innerHTML = f4.length
-    ? f4.map(g => renderCardAdmin(g)).join('')
-    : `<div class="empty-box">No hay guías con Espacio Liberado (Fase 4) con el filtro actual.</div>`;
+  document.getElementById('listaAdminBandejaFase2').innerHTML = gf2.length
+    ? gf2.map(cardAdminHtml).join('')
+    : `<div class="empty-box">No hay guías en Fase 2 (Movimiento Warehouse) con los filtros actuales.</div>`;
+
+  document.getElementById('listaAdminBandejaFase3').innerHTML = gf3.length
+    ? gf3.map(cardAdminHtml).join('')
+    : `<div class="empty-box">No hay guías en Fase 3 (En Box / Finalizada) con los filtros actuales.</div>`;
+
+  document.getElementById('listaAdminBandejaFase4').innerHTML = gf4.length
+    ? gf4.map(cardAdminHtml).join('')
+    : `<div class="empty-box">No hay guías con espacio liberado (Fase 4) con los filtros actuales.</div>`;
 
   renderChatAdmin();
   renderLibroSugerencias();
 }
 
-function renderCardAdmin(g) {
-  const sug = buscarSugerenciaUnificacion(g.consignatario, g.bultos, g.peso, g.id);
-  const ausenteExp = estaAusenteEnExport(g);
-  const badgeFase = g.espacioLiberado || g.fase === 4
-    ? `<span class="badge-fase f4">Fase 4 · Espacio Liberado</span>`
-    : g.fase === 1
-      ? `<span class="badge-fase f1">Fase 1 · Solicitud Cargada</span>`
-      : g.fase === 2
-        ? `<span class="badge-fase f2">Fase 2 · Movimiento Warehouse</span>`
-        : `<span class="badge-fase f3">Fase 3 · En Box</span>`;
+/* ================= MODAL EDITAR / PROGRAMAR + SUGERENCIA UNIFICACIÓN ================= */
+function sugerenciaBoxParaConsignatario(consKey, guiaActualId) {
+  if (!consKey) return null;
+  const ocupacion = calcularOcupacionBoxes();
+  const coincidencias = state.guias.filter(g =>
+    g.id !== guiaActualId &&
+    !g.espacioLiberado &&
+    g.box &&
+    (g.consignatarioKey || normTenant(g.consignatario)) === consKey
+  );
+  if (!coincidencias.length) return null;
 
-  const alertaPesoHtml = g.problemaPeso
-    ? `<span class="tag-warn">⚠️ Balanza: ${g.pesoBalanza}kg - Tara ${g.tara}kg = Neto ${g.pesoNeto}kg</span>`
-    : '';
+  const conteoBoxes = {};
+  coincidencias.forEach(g => {
+    conteoBoxes[g.box] = (conteoBoxes[g.box] || 0) + 1;
+  });
+  const topBox = Object.entries(conteoBoxes).sort((a, b) => b[1] - a[1])[0][0];
+  const infoBox = ocupacion[topBox];
+  const pct = infoBox ? infoBox.pctMax : 0;
 
-  const tagAusenteHtml = ausenteExp && !g.espacioLiberado
-    ? `<span class="tag-warn">🔍 Ausente en Export WMS</span>`
-    : '';
-
-  const tagLiberadaHtml = g.espacioLiberado
-    ? `<span class="tag-liberada">🔓 Liberado (${g.fechaLiberacion || g.fechaActualizacion}) · Ex-Box: ${g.boxAnterior || g.box || '-'}</span>`
-    : '';
-
-  const opHtml = g.servicioTomado && g.operario
-    ? `<span class="tag-taken">👷 Tomado por: ${g.operario}</span>`
-    : `<span class="tag-pill">Sin tomar</span>`;
-
-  const sugHtml = sug && !g.espacioLiberado
-    ? `<div class="guia-sub" style="color:var(--sky-light);">💡 Unificar: mismo consignatario en <b>${sug.boxName}</b> (${sug.pctOcupacion}% ocupado · ${sug.libreBultos} bultos / ${sug.libreKg.toFixed(1)} kg libres)</div>`
-    : '';
-
-  const botonLiberarHtml = !g.espacioLiberado
-    ? `<button type="button" class="btn btn-teal btn-sm" onclick="liberarEspacioGuia('${g.id}')">🔓 Liberar Espacio</button>`
-    : `<button type="button" class="btn btn-ghost btn-sm" onclick="restaurarEspacioGuia('${g.id}')">↩️ Reabrir</button>`;
-
-  return `
-    <div class="guia-item ${g.problemaPeso ? 'weight-issue' : ''} ${g.servicioTomado ? 'taken-other' : ''}">
-      <div class="guia-meta">
-        <div class="guia-title">
-          <span class="turno-badge">${g.turno || '-'}</span>
-          <span>${g.guiaHija}</span>
-          <span class="tag-pill">${g.consignatario}</span>
-          ${badgeFase}
-          ${opHtml}
-          ${alertaPesoHtml}
-          ${tagAusenteHtml}
-          ${tagLiberadaHtml}
-        </div>
-        <div class="guia-sub">
-          🕒 Carga: <b>${g.fechaHoraCarga || g.fechaCreacion}</b> · Act: <b>${g.fechaActualizacion || '-'}</b> · Manifiesto: <b>${g.manifiesto || '-'}</b> · Bultos: <b>${g.bultos || '-'}</b> · Peso: <b>${g.peso || '-'} kg</b>
-        </div>
-        <div class="guia-sub">
-          LPNs: <b>${(g.lpns || []).join(', ') || 'Sin LPN'}</b> · Origen: <b>${g.origen || 'Sin definir'}</b> · Box: <b>${g.box || 'Sin asignar'}</b>
-        </div>
-        ${sugHtml}
-      </div>
-      <div class="flex-row">
-        <button type="button" class="btn btn-sky btn-sm" onclick="abrirModalEditar('${g.id}')">✏️ Programar / Editar</button>
-        ${g.fase === 1 && !g.espacioLiberado ? `<button type="button" class="btn btn-lime btn-sm" onclick="enviarDirectoAWarehouse('${g.id}')">➡️ A Warehouse</button>` : ''}
-        ${botonLiberarHtml}
-        <button type="button" class="btn btn-danger btn-sm" onclick="eliminarGuiaAdmin('${g.id}')">🗑️</button>
-      </div>
-    </div>
-  `;
+  return {
+    box: topBox,
+    cantidadGuias: conteoBoxes[topBox],
+    pct,
+    saturado: pct >= 95
+  };
 }
 
-/* ================= WAREHOUSE: TOMAR SERVICIO + BALANZA + ECOMMERS ================= */
-function guardarOperarioActualInput(val) {
-  state.warehouseOperarioInput = val;
+function actualizarSugerenciaEnModalEditar() {
+  const id = document.getElementById('editId').value;
+  const consNombre = document.getElementById('editConsignatario').value.trim().toUpperCase();
+  const consKey = normTenant(consNombre);
+  const sug = sugerenciaBoxParaConsignatario(consKey, id);
+  const boxEl = document.getElementById('editSugerenciaUnificacion');
+
+  if (!sug) {
+    boxEl.classList.add('hidden');
+    boxEl.innerHTML = '';
+    return;
+  }
+
+  boxEl.classList.remove('hidden');
+  if (sug.saturado) {
+    boxEl.innerHTML = `
+      <p>⚠️ <b>Consolidación sugerida en ${sug.box}</b> (${sug.cantidadGuias} guía(s) de ${consNombre}), pero está al <b>${sug.pct}%</b> de capacidad. Revisá un box cercano.</p>
+    `;
+  } else {
+    boxEl.innerHTML = `
+      <p>💡 <b>Sugerencia de unificación:</b> ${consNombre} ya tiene <b>${sug.cantidadGuias}</b> guía(s) activa(s) en <b>${sug.box}</b> (${sug.pct}% ocupado).</p>
+      <button type="button" class="btn btn-sky btn-sm" onclick="aplicarBoxSugeridoEditar('${sug.box}')">Usar ${sug.box}</button>
+    `;
+  }
+}
+
+function aplicarBoxSugeridoEditar(boxName) {
+  document.getElementById('editBox').value = boxName;
+  actualizarSugerenciaEnModalEditar();
+}
+
+function abrirModalEditar(id) {
+  if (!hasValidAdminSession()) return;
+  const g = state.guias.find(x => x.id === id);
+  if (!g) return;
+
+  const dl = document.getElementById('datalistBoxes');
+  dl.innerHTML = Object.keys(state.boxes).map(b => `<option value="${b}">`).join('');
+
+  document.getElementById('editId').value = g.id;
+  document.getElementById('editGuia').value = g.guiaHija || '';
+  document.getElementById('editConsignatario').value = g.consignatario || '';
+  document.getElementById('editEstadoGuia').value = g.estadoGuia || 'CERRADA';
+  document.getElementById('editTipoRegimen').value = g.tipo || 'COURIER';
+  document.getElementById('editManifiesto').value = g.manifiesto || '';
+  document.getElementById('editBultos').value = g.bultos || 1;
+  document.getElementById('editPeso').value = g.peso || 0;
+  document.getElementById('editLpns').value = (g.lpns || []).join(', ');
+  document.getElementById('editOrigen').value = g.origen || '';
+  document.getElementById('editBox').value = g.box || '';
+  document.getElementById('editOperario').value = g.operario || '';
+  document.getElementById('editFase').value = String(g.fase || 2);
+
+  actualizarSugerenciaEnModalEditar();
+  document.getElementById('editCruceWmsInfo').classList.add('hidden');
+  document.getElementById('modalEditar').classList.remove('hidden');
+  cruzarModalConExportWms(true);
+}
+
+function cerrarModalEditar() {
+  document.getElementById('modalEditar').classList.add('hidden');
+}
+
+function guardarEdicionGuia() {
+  if (!hasValidAdminSession()) return;
+  const id = document.getElementById('editId').value;
+  const g = state.guias.find(x => x.id === id);
+  if (!g) return;
+
+  const nuevaGuiaHija = document.getElementById('editGuia').value.trim().toUpperCase();
+  const nuevoCons = document.getElementById('editConsignatario').value.trim().toUpperCase();
+  const nuevoBox = document.getElementById('editBox').value.trim();
+  const nuevoOperario = document.getElementById('editOperario').value.trim().toUpperCase();
+  const nuevaFase = parseInt(document.getElementById('editFase').value, 10) || 2;
+
+  if (!nuevaGuiaHija || !nuevoCons) {
+    alert('Guía hija y Consignatario son obligatorios.');
+    return;
+  }
+
+  if (nuevoBox && !state.boxes[nuevoBox]) {
+    const sectorDefault = Object.keys(state.sectors)[0] || 'PISO COU';
+    state.boxes[nuevoBox] = {
+      nombre: nuevoBox,
+      sector: sectorDefault,
+      orientacion: 'Ubicación asignada en operación',
+      capBultos: 40,
+      capKg: 800,
+      estado: 'ACTIVO',
+      nota: ''
+    };
+  }
+
+  g.guiaHija = nuevaGuiaHija;
+  g.consignatario = nuevoCons;
+  g.consignatarioKey = normTenant(nuevoCons);
+  if (g.consignatarioKey) state.consignatarios[g.consignatarioKey] = nuevoCons;
+
+  g.estadoGuia = document.getElementById('editEstadoGuia').value;
+  g.tipo = document.getElementById('editTipoRegimen').value;
+  g.manifiesto = document.getElementById('editManifiesto').value.trim().toUpperCase();
+  g.bultos = parseInt(document.getElementById('editBultos').value, 10) || 1;
+  g.peso = parseFloat(document.getElementById('editPeso').value) || 0;
+  g.lpns = document.getElementById('editLpns').value.split(',').map(s => s.trim().toUpperCase()).filter(Boolean);
+  g.origen = document.getElementById('editOrigen').value.trim();
+
+  if (g.box && nuevoBox && g.box !== nuevoBox) {
+    g.boxAnterior = g.box;
+  }
+  g.box = nuevoBox;
+  g.operario = nuevoOperario;
+  g.servicioTomado = Boolean(nuevoOperario);
+  g.fase = nuevaFase;
+  g.espacioLiberado = (nuevaFase === 4);
+  g.fechaActualizacion = todayStr();
+  if (nuevaFase >= 3 && !g.fechaUbicacion) {
+    g.fechaUbicacion = todayStr();
+    g.fechaHoraUbicacion = exactDateTimeStr();
+  }
+
   saveState();
-  renderWarehouseView();
+  guardarGuiaEnSupabase(g);
+  cerrarModalEditar();
+  renderAll();
+}
+
+/* ================= WAREHOUSE + CONSOLIDACIÓN + BALANZA + ECOMMERS ================= */
+function guardarOperarioActualInput(val) {
+  state.warehouseOperarioInput = String(val || '').toUpperCase();
+  saveState();
 }
 
 function refrescarWarehouse() {
-  renderWarehouseView();
+  refrescarTodo();
 }
 
 function tomarServicioWarehouse(id) {
+  if (!hasValidAdminSession()) return;
   const op = (document.getElementById('inpOperarioActualWarehouse').value || state.warehouseOperarioInput || '').trim().toUpperCase();
   if (!op) {
-    alert('Ingresá primero tu Nombre de Operario arriba para tomar el servicio.');
+    alert('Ingresá tu nombre de operario arriba antes de tomar el servicio.');
     document.getElementById('inpOperarioActualWarehouse').focus();
     return;
   }
   const g = state.guias.find(x => x.id === id);
   if (!g) return;
-  if (g.servicioTomado && g.operario && g.operario.toUpperCase() !== op) {
+  if (g.servicioTomado && g.operario && g.operario !== op) {
     alert(`Este servicio ya fue tomado por el operario ${g.operario}.`);
     return;
   }
   g.operario = op;
   g.servicioTomado = true;
+  g.fase = Math.max(Number(g.fase) || 2, 2);
   g.fechaActualizacion = todayStr();
-  if (!state.ecommersSelectedIds.includes(g.id)) {
-    state.ecommersSelectedIds.push(g.id);
-  }
+  state.warehouseOperarioInput = op;
   saveState();
+  guardarGuiaEnSupabase(g);
   renderAll();
 }
 
-function liberarServicioWarehouse(id) {
+function consolidarGuiaConSugerencia(id, boxSugerido) {
+  if (!hasValidAdminSession()) return;
+  const op = (document.getElementById('inpOperarioActualWarehouse').value || state.warehouseOperarioInput || '').trim().toUpperCase();
   const g = state.guias.find(x => x.id === id);
-  if (!g) return;
-  g.servicioTomado = false;
-  g.operario = '';
+  if (!g || !boxSugerido) return;
+  if (g.box && g.box !== boxSugerido) g.boxAnterior = g.box;
+  g.box = boxSugerido;
+  if (op) {
+    g.operario = op;
+    g.servicioTomado = true;
+  }
+  g.fase = Math.max(Number(g.fase) || 2, 2);
   g.fechaActualizacion = todayStr();
   saveState();
+  guardarGuiaEnSupabase(g);
   renderAll();
+  alert(`📦 Guía ${g.guiaHija} consolidada en ${boxSugerido} para ${g.consignatario}.`);
 }
 
 function abrirModalBalanza(id) {
+  if (!hasValidAdminSession()) return;
   const g = state.guias.find(x => x.id === id);
   if (!g) return;
-  poblarDatalistBoxes();
 
-  const sug = buscarSugerenciaUnificacion(g.consignatario, g.bultos, g.peso, g.id);
-  const boxSugerido = g.box || (sug ? sug.boxName : 'TUC-01');
+  const opActual = (document.getElementById('inpOperarioActualWarehouse').value || state.warehouseOperarioInput || '').trim().toUpperCase();
+  if (g.servicioTomado && g.operario && opActual && g.operario !== opActual) {
+    alert(`⛔ Este servicio pertenece a ${g.operario}.`);
+    return;
+  }
 
   document.getElementById('balGuiaId').value = g.id;
   document.getElementById('balResumenGuia').textContent =
-    `Turno ${g.turno || '-'} · Guía ${g.guiaHija} · ${g.consignatario} · Bultos: ${g.bultos || 0} · Peso Guía: ${g.peso || 0} kg`;
-  document.getElementById('balBoxDestino').value = boxSugerido;
+    `Turno ${g.turno || ''} · Guía ${g.guiaHija} · ${g.consignatario} · Bultos: ${g.bultos || 0} · Peso declarado: ${g.peso || 0} kg`;
 
-  const sugBanner = document.getElementById('balSugerenciaUnificacion');
-  if (sug) {
-    sugBanner.classList.remove('hidden');
-    sugBanner.innerHTML = `
-      <p>💡 <b>Consolidación sugerida:</b> <b>${g.consignatario}</b> ya tiene carga en <b>${sug.boxName}</b> (${sug.pctOcupacion}% ocupado · ${sug.libreBultos} bultos / ${sug.libreKg.toFixed(1)} kg libres).</p>
-      <button type="button" class="btn btn-sky btn-sm" onclick="document.getElementById('balBoxDestino').value='${sug.boxName}'">Usar ${sug.boxName}</button>
+  const consKey = g.consignatarioKey || normTenant(g.consignatario);
+  const sug = sugerenciaBoxParaConsignatario(consKey, g.id);
+  const sugBoxEl = document.getElementById('balSugerenciaUnificacion');
+  if (sug && !sug.saturado) {
+    sugBoxEl.classList.remove('hidden');
+    sugBoxEl.innerHTML = `
+      <p>💡 <b>Consolidación sugerida:</b> ${g.consignatario} tiene ${sug.cantidadGuias} guía(s) en <b>${sug.box}</b> (${sug.pct}%).</p>
+      <button type="button" class="btn btn-sky btn-sm" onclick="document.getElementById('balBoxDestino').value='${sug.box}'">Aplicar ${sug.box}</button>
     `;
   } else {
-    sugBanner.classList.add('hidden');
+    sugBoxEl.classList.add('hidden');
+    sugBoxEl.innerHTML = '';
   }
 
+  document.getElementById('balBoxDestino').value = g.box || (sug ? sug.box : 'Box-42');
   document.getElementById('balResultado').value = g.problemaPeso ? 'PROBLEMA_PESO' : 'OK';
   document.getElementById('balPesoBrutoBalanza').value = g.pesoBalanza || g.peso || '';
   document.getElementById('balTara').value = g.tara || 0;
+  document.getElementById('balPesoNeto').value = g.pesoNeto || '';
   document.getElementById('balObsPeso').value = g.obsPeso || '';
 
   toggleCamposBalanza();
@@ -5568,33 +5697,56 @@ function toggleCamposBalanza() {
 }
 
 function recalcularPesoNetoModal() {
-  const brutoBal = parseFloat(document.getElementById('balPesoBrutoBalanza').value) || 0;
+  const bruto = parseFloat(document.getElementById('balPesoBrutoBalanza').value) || 0;
   const tara = parseFloat(document.getElementById('balTara').value) || 0;
-  document.getElementById('balPesoNeto').value = Math.max(0, +(brutoBal - tara).toFixed(3));
+  const neto = Math.max(0, Number((bruto - tara).toFixed(3)));
+  document.getElementById('balPesoNeto').value = neto;
 }
 
 function confirmarGuiaConBalanza() {
+  if (!hasValidAdminSession()) return;
   const id = document.getElementById('balGuiaId').value;
   const g = state.guias.find(x => x.id === id);
   if (!g) return;
 
-  const boxFinal = document.getElementById('balBoxDestino').value.trim();
-  if (!boxFinal) {
-    alert('Indicá el Box Destino Final.');
+  const boxDestino = document.getElementById('balBoxDestino').value.trim();
+  if (!boxDestino) {
+    alert('Indicá el Box Destino para confirmar la ubicación.');
     return;
+  }
+
+  if (!state.boxes[boxDestino]) {
+    const sectorDefault = Object.keys(state.sectors)[0] || 'PISO COU';
+    state.boxes[boxDestino] = {
+      nombre: boxDestino,
+      sector: sectorDefault,
+      orientacion: 'Ubicación asignada en operación',
+      capBultos: 40,
+      capKg: 800,
+      estado: 'ACTIVO',
+      nota: ''
+    };
   }
 
   const resultado = document.getElementById('balResultado').value;
   const opInput = (document.getElementById('inpOperarioActualWarehouse').value || state.warehouseOperarioInput || g.operario || 'OPERADOR').trim().toUpperCase();
 
+  if (g.box && g.box !== boxDestino) {
+    g.boxAnterior = g.box;
+  }
+  g.box = boxDestino;
+  g.operario = opInput;
+  g.servicioTomado = true;
+  g.fase = 3;
+  g.espacioLiberado = false;
+  g.fechaUbicacion = todayStr();
+  g.fechaHoraUbicacion = exactDateTimeStr();
+  g.fechaActualizacion = todayStr();
+
   if (resultado === 'PROBLEMA_PESO') {
-    const pesoBal = parseFloat(document.getElementById('balPesoBrutoBalanza').value);
+    const pesoBal = parseFloat(document.getElementById('balPesoBrutoBalanza').value) || 0;
     const tara = parseFloat(document.getElementById('balTara').value) || 0;
-    if (isNaN(pesoBal) || pesoBal <= 0) {
-      alert('Ingresá el Peso de Balanza (kg) para calcular el peso neto descontando la tara.');
-      return;
-    }
-    const neto = Math.max(0, +(pesoBal - tara).toFixed(3));
+    const neto = Math.max(0, Number((pesoBal - tara).toFixed(3)));
     g.problemaPeso = true;
     g.pesoBalanza = pesoBal;
     g.tara = tara;
@@ -5602,107 +5754,99 @@ function confirmarGuiaConBalanza() {
     g.obsPeso = document.getElementById('balObsPeso').value.trim();
   } else {
     g.problemaPeso = false;
-    g.pesoBalanza = g.peso || 0;
+    g.pesoBalanza = parseFloat(g.peso) || 0;
     g.tara = 0;
-    g.pesoNeto = g.peso || 0;
+    g.pesoNeto = parseFloat(g.peso) || 0;
     g.obsPeso = '';
   }
 
-  asegurarBoxEnMapa(boxFinal);
-  g.box = boxFinal;
-  g.espacioLiberado = false;
-  g.operario = opInput;
-  g.servicioTomado = true;
-  g.fase = 3;
-  g.fechaUbicacion = todayStr();
-  g.fechaHoraUbicacion = exactDateTimeStr();
-  g.fechaActualizacion = todayStr();
-
   saveState();
+  guardarGuiaEnSupabase(g);
   cerrarModalBalanza();
   renderAll();
 }
 
 function renderWarehouseView() {
-  const opActual = (state.warehouseOperarioInput || '').trim().toUpperCase();
   const inpOp = document.getElementById('inpOperarioActualWarehouse');
-  if (inpOp && inpOp.value.toUpperCase() !== opActual) {
+  if (inpOp && inpOp.value !== state.warehouseOperarioInput) {
     inpOp.value = state.warehouseOperarioInput || '';
   }
+  const opActual = (state.warehouseOperarioInput || '').trim().toUpperCase();
+  const filtro = document.getElementById('filtroEstadoWarehouse').value || 'DISPONIBLES_Y_MIOS';
 
-  const filtro = document.getElementById('filtroEstadoWarehouse')?.value || 'DISPONIBLES_Y_MIOS';
-  const activas = state.guias.filter(g => g.fase === 2 && !g.espacioLiberado).sort(ordenarPorTurnoYHora);
-  const finalizadas = state.guias.filter(g => g.fase === 3 && !g.espacioLiberado).sort(ordenarPorTurnoYHora);
+  const baseLista = state.guias.filter(g => {
+    if (g.espacioLiberado) return false;
+    if (filtro === 'FINALIZADOS') return Number(g.fase) === 3;
+    if (Number(g.fase) < 2) return false;
+    if (Number(g.fase) >= 3) return false;
 
-  document.getElementById('cntNavWarehouse').textContent = activas.length;
-  document.getElementById('cntSeleccionEcommers').textContent = state.ecommersSelectedIds.length;
+    const tomadoPorOtro = Boolean(g.servicioTomado && g.operario && opActual && g.operario !== opActual);
+    const tomadoPorMi = Boolean(g.servicioTomado && g.operario && opActual && g.operario === opActual);
+    const disponible = !g.servicioTomado || !g.operario;
 
-  let listaMostrar = activas;
-  if (filtro === 'SOLO_DISPONIBLES') {
-    listaMostrar = activas.filter(g => !g.servicioTomado || !g.operario);
-  } else if (filtro === 'SOLO_MIOS') {
-    listaMostrar = activas.filter(g => g.servicioTomado && opActual && g.operario.toUpperCase() === opActual);
-  } else if (filtro === 'DISPONIBLES_Y_MIOS') {
-    listaMostrar = activas.filter(g => !g.servicioTomado || !g.operario || (opActual && g.operario.toUpperCase() === opActual));
-  } else if (filtro === 'FINALIZADOS') {
-    listaMostrar = finalizadas;
-  }
+    if (filtro === 'SOLO_DISPONIBLES') return disponible;
+    if (filtro === 'SOLO_MIOS') return tomadoPorMi;
+    if (filtro === 'DISPONIBLES_Y_MIOS') return disponible || tomadoPorMi || !opActual;
+    return true;
+  }).sort(ordenarPorTurnoYHora);
+
+  const activasCount = state.guias.filter(g => !g.espacioLiberado && Number(g.fase) === 2).length;
+  document.getElementById('cntNavWarehouse').textContent = activasCount;
+  document.getElementById('cntSeleccionEcommers').textContent = (state.ecommersSelectedIds || []).length;
 
   const container = document.getElementById('listaWarehouse');
-  if (!listaMostrar.length) {
-    container.innerHTML = `<div class="empty-box">No hay servicios en este filtro de Warehouse.</div>`;
+  if (!baseLista.length) {
+    container.innerHTML = `<div class="empty-box">No hay servicios que coincidan con el filtro seleccionado en este momento.</div>`;
     return;
   }
 
-  container.innerHTML = listaMostrar.map(g => {
-    const tomadoPorOtro = Boolean(g.servicioTomado && g.operario && (!opActual || g.operario.toUpperCase() !== opActual));
-    const tomadoPorMi = Boolean(g.servicioTomado && g.operario && opActual && g.operario.toUpperCase() === opActual);
-    const sug = buscarSugerenciaUnificacion(g.consignatario, g.bultos, g.peso, g.id);
-
-    const estadoTomaBadge = g.fase >= 3
-      ? `<span class="badge-fase f3">Ubicada en ${g.box || 'Box'}</span>`
-      : tomadoPorOtro
-        ? `<span class="tag-taken">🔒 Tomado por ${g.operario}</span>`
-        : tomadoPorMi
-          ? `<span class="tag-pill">✅ Tomado por vos (${g.operario})</span>`
-          : `<span class="badge-fase f2">Disponible para tomar</span>`;
-
-    const sugHtml = sug && g.fase === 2
-      ? `<div class="guia-sub" style="color:var(--sky-light);">💡 Consolidar: <b>${g.consignatario}</b> ya está en <b>${sug.boxName}</b> (${sug.pctOcupacion}% · ${sug.libreBultos} bultos / ${sug.libreKg.toFixed(1)} kg libres)</div>`
-      : '';
-
-    const pesoInfo = g.problemaPeso
-      ? `<span class="tag-warn">⚠️ Balanza: ${g.pesoBalanza}kg - Tara ${g.tara}kg = Neto ${g.pesoNeto}kg</span>`
-      : `Peso: <b>${g.peso || 0} kg</b>`;
+  container.innerHTML = baseLista.map(g => {
+    const tomadoPorOtro = Boolean(g.servicioTomado && g.operario && opActual && g.operario !== opActual);
+    const tomadoPorMi = Boolean(g.servicioTomado && g.operario && opActual && g.operario === opActual);
+    const checked = (state.ecommersSelectedIds || []).includes(g.id);
+    const consKey = g.consignatarioKey || normTenant(g.consignatario);
+    const sug = sugerenciaBoxParaConsignatario(consKey, g.id);
+    const wmsMatch = buscarEnWms(g.guiaHija);
+    const lpnTxt = (g.lpns && g.lpns.length) ? g.lpns.join(', ') : (wmsMatch?.lpns?.length ? wmsMatch.lpns.join(', ') : 'Sin LPN');
 
     return `
       <div class="guia-item ${tomadoPorOtro ? 'taken-other' : ''} ${g.problemaPeso ? 'weight-issue' : ''}">
         <div class="guia-meta">
           <div class="guia-title">
-            <span class="turno-badge">${g.turno || '-'}</span>
-            <span>${g.guiaHija}</span>
+            <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleSeleccionEcommers('${g.id}', this.checked)" title="Incluir en Planilla ECOMMERS" />
+            <span class="turno-badge">${g.turno || 'S/T'}</span>
+            <span>Guía ${g.guiaHija}</span>
             <span class="tag-pill">${g.consignatario}</span>
-            ${estadoTomaBadge}
+            ${badgeFaseHtml(g.fase, false)}
+            ${tomadoPorMi ? `<span class="tag-pill">🙋 Tomado por vos (${g.operario})</span>` : ''}
+            ${tomadoPorOtro ? `<span class="tag-taken">🔒 Tomado por ${g.operario}</span>` : ''}
+            ${!g.operario ? `<span class="tag-liberada">🟢 Disponible</span>` : ''}
+            ${g.problemaPeso ? `<span class="tag-warn">⚠️ Obs. Balanza (Neto: ${g.pesoNeto ?? 0} kg)</span>` : ''}
           </div>
           <div class="guia-sub">
-            🕒 Carga: <b>${g.fechaHoraCarga || g.fechaCreacion}</b> · Bultos: <b>${g.bultos || 0}</b> · ${pesoInfo}
+            Origen: <b>${g.origen || '-'}</b> · Box sugerido: <b>${g.box || '-'}</b> · Bultos: <b>${g.bultos || 0}</b> · Peso: <b>${g.peso || 0} kg</b> · LPN: <code>${lpnTxt}</code>
           </div>
-          <div class="guia-sub">
-            LPNs: <b>${(g.lpns || []).join(', ') || 'Sin LPN'}</b> · Origen: <b>${g.origen || 'Sin definir'}</b> · Box Sugerido: <b>${g.box || (sug ? sug.boxName : 'A definir')}</b>
-          </div>
-          ${sugHtml}
+          ${sug && !sug.saturado && Number(g.fase) === 2 && g.box !== sug.box
+            ? `<div class="guia-sub" style="color:var(--sky-light);">💡 Consolidación sugerida: <b>${g.consignatario}</b> ya tiene ${sug.cantidadGuias} guía(s) en <b>${sug.box}</b> (${sug.pct}%).</div>`
+            : ''
+          }
+          ${g.observacion ? `<div class="guia-sub">📝 ${g.observacion}</div>` : ''}
         </div>
         <div class="flex-row">
-          ${g.fase === 2 && !tomadoPorOtro
-            ? `<button type="button" class="btn btn-sky btn-sm" onclick="tomarServicioWarehouse('${g.id}')">${tomadoPorMi ? '✓ Tomado' : '✋ Tomar Servicio'}</button>`
+          ${(!g.operario && Number(g.fase) === 2)
+            ? `<button type="button" class="btn btn-emerald btn-sm" onclick="tomarServicioWarehouse('${g.id}')">✋ Tomar Servicio</button>`
             : ''
           }
-          ${tomadoPorMi && g.fase === 2
-            ? `<button type="button" class="btn btn-ghost btn-sm" onclick="liberarServicioWarehouse('${g.id}')">Soltar</button>`
+          ${(sug && !sug.saturado && Number(g.fase) === 2 && g.box !== sug.box && !tomadoPorOtro)
+            ? `<button type="button" class="btn btn-sky btn-sm" onclick="consolidarGuiaConSugerencia('${g.id}', '${sug.box}')">📦 Consolidar en ${sug.box}</button>`
             : ''
           }
-          ${g.fase === 2 && !tomadoPorOtro
-            ? `<button type="button" class="btn btn-lime btn-sm" onclick="abrirModalBalanza('${g.id}')">⚖️ Balanza y Box</button>`
+          ${(!tomadoPorOtro && Number(g.fase) === 2)
+            ? `<button type="button" class="btn btn-lime btn-sm" onclick="abrirModalBalanza('${g.id}')">⚖️ Control Balanza / Box</button>`
+            : ''
+          }
+          ${Number(g.fase) >= 3
+            ? `<button type="button" class="btn btn-ghost btn-sm" onclick="abrirModalBalanza('${g.id}')">⚖️ Ver / Editar Balanza</button>`
             : ''
           }
         </div>
@@ -5711,7 +5855,16 @@ function renderWarehouseView() {
   }).join('');
 }
 
-/* ================= PLANILLA "IMPRIMIR ECOMMERS" ================= */
+/* ================= PLANILLA IMPRIMIR ECOMMERS ================= */
+function toggleSeleccionEcommers(id, isChecked) {
+  const set = new Set(state.ecommersSelectedIds || []);
+  if (isChecked) set.add(id);
+  else set.delete(id);
+  state.ecommersSelectedIds = [...set];
+  saveState();
+  document.getElementById('cntSeleccionEcommers').textContent = state.ecommersSelectedIds.length;
+}
+
 function abrirPlanillaEcommers() {
   document.getElementById('warehousePanelNormal').classList.add('hidden');
   document.getElementById('ecommersPrintSection').classList.remove('hidden');
@@ -5724,355 +5877,433 @@ function cerrarPlanillaEcommers() {
   renderWarehouseView();
 }
 
-function toggleEcommersRowCheck(id, checked) {
-  const g = state.guias.find(x => x.id === id);
-  if (!g) return;
-  g.ecommersChecked = checked;
-  if (checked && !state.ecommersSelectedIds.includes(id)) {
-    state.ecommersSelectedIds.push(id);
-  }
-  if (!checked) {
-    state.ecommersSelectedIds = state.ecommersSelectedIds.filter(x => x !== id);
-  }
-  saveState();
-  document.getElementById('cntSeleccionEcommers').textContent = state.ecommersSelectedIds.length;
-  renderPlanillaEcommers();
-}
-
-function actualizarPesoFilaEcommers(id) {
-  const g = state.guias.find(x => x.id === id);
-  if (!g) return;
-  const inpBal = document.getElementById(`ec_bal_${id}`);
-  const inpTara = document.getElementById(`ec_tara_${id}`);
-  const pesoBal = parseFloat(inpBal.value) || 0;
-  const tara = parseFloat(inpTara.value) || 0;
-  const neto = Math.max(0, +(pesoBal - tara).toFixed(3));
-
-  g.pesoBalanza = pesoBal;
-  g.tara = tara;
-  g.pesoNeto = neto;
-  g.problemaPeso = (pesoBal > 0 && Math.abs(neto - (parseFloat(g.peso) || 0)) > 0.05) || tara > 0;
-  g.fechaActualizacion = todayStr();
-
-  saveState();
-  renderPlanillaEcommers();
-}
-
-function confirmarFilaEcommersEnBox(id) {
-  const g = state.guias.find(x => x.id === id);
-  if (!g) return;
-  const inpBox = document.getElementById(`ec_box_${id}`);
-  const boxDestino = (inpBox.value || '').trim();
-  if (!boxDestino) {
-    alert('Indicá el Box destino antes de confirmar.');
-    return;
-  }
-  asegurarBoxEnMapa(boxDestino);
-  g.box = boxDestino;
-  g.espacioLiberado = false;
-  g.fase = 3;
-  g.ecommersChecked = true;
-  const opActual = (state.warehouseOperarioInput || g.operario || 'OPERADOR').trim().toUpperCase();
-  g.operario = opActual;
-  g.servicioTomado = true;
-  g.fechaUbicacion = todayStr();
-  g.fechaHoraUbicacion = exactDateTimeStr();
-  g.fechaActualizacion = todayStr();
-
-  saveState();
-  renderPlanillaEcommers();
-}
-
 function renderPlanillaEcommers() {
-  const alcance = document.getElementById('filtroAlcanceEcommers')?.value || 'SELECCIONADAS_O_TOMADAS';
+  const alcance = document.getElementById('filtroAlcanceEcommers').value || 'SELECCIONADAS_O_TOMADAS';
   const opActual = (state.warehouseOperarioInput || '').trim().toUpperCase();
+  const selSet = new Set(state.ecommersSelectedIds || []);
 
-  let filas = state.guias.filter(g => !g.espacioLiberado && g.fase >= 2);
-  if (alcance === 'SELECCIONADAS_O_TOMADAS') {
-    const filtradas = filas.filter(g =>
-      g.ecommersChecked ||
-      state.ecommersSelectedIds.includes(g.id) ||
-      (opActual && g.operario && g.operario.toUpperCase() === opActual)
-    );
-    if (filtradas.length) filas = filtradas;
-  }
-  filas.sort(ordenarPorTurnoYHora);
+  const filas = state.guias.filter(g => {
+    if (g.espacioLiberado || Number(g.fase) >= 3) return false;
+    if (alcance === 'TODAS_ACTIVAS') return Number(g.fase) === 2;
+    return selSet.has(g.id) || (opActual && g.operario === opActual);
+  }).sort(ordenarPorTurnoYHora);
 
   const tbody = document.getElementById('tbodyEcommers');
   if (!filas.length) {
-    tbody.innerHTML = `<tr><td colspan="14" style="text-align:center; padding:16px;">No hay guías para mostrar en la planilla.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="14" style="text-align:center; padding:16px;">No hay guías seleccionadas o activas para mostrar en la planilla.</td></tr>`;
     return;
   }
 
+  const boxOptions = Object.keys(state.boxes);
   tbody.innerHTML = filas.map(g => {
-    const sug = buscarSugerenciaUnificacion(g.consignatario, g.bultos, g.peso, g.id);
-    const boxSug = g.box || (sug ? sug.boxName : 'TUC-01');
-    const balVal = g.pesoBalanza || '';
-    const taraVal = g.tara || 0;
-    const netoVal = (g.pesoBalanza || g.tara) ? Math.max(0, +((g.pesoBalanza || 0) - (g.tara || 0)).toFixed(3)) : (g.peso || 0);
-    const checked = Boolean(g.ecommersChecked || state.ecommersSelectedIds.includes(g.id));
+    const pesoBal = g.pesoBalanza || g.peso || 0;
+    const tara = g.tara || 0;
+    const neto = Math.max(0, Number((pesoBal - tara).toFixed(3)));
+    const wmsMatch = buscarEnWms(g.guiaHija);
+    const lpnTxt = (g.lpns && g.lpns.length) ? g.lpns.join(', ') : (wmsMatch?.lpns?.length ? wmsMatch.lpns.join(', ') : '-');
+    const dispTxt = wmsMatch ? `${wmsMatch.disponibles ?? g.bultos ?? 0} / ${g.bultos ?? 0}` : `${g.bultos ?? 0}`;
+    const boxOptsHtml = boxOptions.map(b => `<option value="${b}" ${g.box === b ? 'selected' : ''}>${b}</option>`).join('');
 
     return `
-      <tr class="${checked ? 'row-checked' : ''} ${g.problemaPeso ? 'row-weight-alert' : ''}">
-        <td class="no-print"><input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleEcommersRowCheck('${g.id}', this.checked)" /></td>
+      <tr class="${g.ecommersChecked ? 'row-checked' : ''} ${g.problemaPeso ? 'row-weight-alert' : ''}">
+        <td class="no-print"><input type="checkbox" ${g.ecommersChecked ? 'checked' : ''} onchange="actualizarFilaEcommers('${g.id}', 'check', this.checked)" /></td>
         <td><b>${g.turno || '-'}</b></td>
         <td><b>${g.guiaHija}</b></td>
-        <td>${(g.lpns || []).join(', ') || '-'}</td>
-        <td>${g.bultos || 0}</td>
+        <td><code>${lpnTxt}</code></td>
+        <td>${dispTxt}</td>
         <td>${g.peso || 0}</td>
         <td>${g.origen || '-'}</td>
-        <td><input type="number" step="any" class="mini-inp" id="ec_bal_${g.id}" value="${balVal}" placeholder="kg" onchange="actualizarPesoFilaEcommers('${g.id}')" /></td>
-        <td><input type="number" step="any" class="mini-inp" id="ec_tara_${g.id}" value="${taraVal}" onchange="actualizarPesoFilaEcommers('${g.id}')" /></td>
-        <td><b>${netoVal} kg</b></td>
-        <td><input type="text" class="mini-inp" style="width:96px;" id="ec_box_${g.id}" list="datalistBoxes" value="${boxSug}" /></td>
+        <td><input type="number" step="any" class="mini-inp" value="${pesoBal}" onchange="actualizarFilaEcommers('${g.id}', 'pesoBalanza', this.value)" /></td>
+        <td><input type="number" step="any" class="mini-inp" value="${tara}" onchange="actualizarFilaEcommers('${g.id}', 'tara', this.value)" /></td>
+        <td><b>${neto} kg</b></td>
+        <td>
+          <select onchange="actualizarFilaEcommers('${g.id}', 'box', this.value)" style="min-width:110px; padding:4px 6px; font-size:var(--fs-sub);">
+            <option value="">-- Box --</option>
+            ${boxOptsHtml}
+          </select>
+        </td>
         <td>${g.consignatario}</td>
-        <td>${g.fechaHoraCarga || g.fechaCreacion}</td>
+        <td>${g.fechaCreacion || '-'}</td>
         <td class="no-print">
-          ${g.fase >= 3
-            ? `<span class="tag-pill">✓ En ${g.box}</span>`
-            : `<button type="button" class="btn btn-lime btn-sm" onclick="confirmarFilaEcommersEnBox('${g.id}')">Box</button>`
-          }
+          <button type="button" class="btn btn-lime btn-sm" onclick="confirmarFilaEcommersEnBox('${g.id}')">✅ A Box</button>
         </td>
       </tr>
     `;
   }).join('');
 }
 
-/* ================= MAPA / VOLUMETRÍA MULTIVISTA + SECTORES EDITABLES ================= */
-function asegurarBoxEnMapa(nombreBox) {
-  const b = (nombreBox || '').trim();
-  if (!b) return;
-  if (!state.boxes[b]) {
-    let sectorInferido = 'TUC - Nuevo Edificio Courier';
-    if (/^BOX-/i.test(b)) sectorInferido = 'TCA - Galpón Courier';
-    else if (/COU/i.test(b)) sectorInferido = 'PISO COU';
-    else if (/UPS/i.test(b)) sectorInferido = 'PISO UPS';
-    else if (/ESTIBA/i.test(b)) sectorInferido = 'ESTIBA';
-
-    if (!state.sectors[sectorInferido]) {
-      state.sectors[sectorInferido] = { nombre: sectorInferido, orientacion: 'Sector operativo', nota: '' };
-    }
-
-    state.boxes[b] = {
-      nombre: b,
-      sector: sectorInferido,
-      orientacion: 'Posición operativa',
-      capBultos: 40,
-      capKg: 800,
-      estado: 'ACTIVO',
-      nota: ''
-    };
+function actualizarFilaEcommers(id, campo, valor) {
+  const g = state.guias.find(x => x.id === id);
+  if (!g) return;
+  if (campo === 'check') {
+    g.ecommersChecked = Boolean(valor);
+  } else if (campo === 'pesoBalanza') {
+    g.pesoBalanza = parseFloat(valor) || 0;
+    g.tara = parseFloat(g.tara) || 0;
+    g.pesoNeto = Math.max(0, Number((g.pesoBalanza - g.tara).toFixed(3)));
+    g.problemaPeso = Math.abs(g.pesoNeto - (parseFloat(g.peso) || 0)) > 0.01 || g.tara > 0;
+  } else if (campo === 'tara') {
+    g.tara = parseFloat(valor) || 0;
+    g.pesoBalanza = parseFloat(g.pesoBalanza) || parseFloat(g.peso) || 0;
+    g.pesoNeto = Math.max(0, Number((g.pesoBalanza - g.tara).toFixed(3)));
+    g.problemaPeso = g.tara > 0 || Math.abs(g.pesoNeto - (parseFloat(g.peso) || 0)) > 0.01;
+  } else if (campo === 'box') {
+    if (g.box && valor && g.box !== valor) g.boxAnterior = g.box;
+    g.box = valor;
   }
+  g.fechaActualizacion = todayStr();
+  saveState();
+  guardarGuiaEnSupabase(g);
+  renderPlanillaEcommers();
 }
 
-function poblarDatalistBoxes() {
-  Object.keys(state.boxes || {}).forEach(b => asegurarBoxEnMapa(b));
-  state.guias.forEach(g => {
-    if (g.box && !g.espacioLiberado) asegurarBoxEnMapa(g.box);
-  });
-  const dl = document.getElementById('datalistBoxes');
-  if (!dl) return;
-  dl.innerHTML = Object.keys(state.boxes).map(b => `<option value="${b}">${b} (${state.boxes[b].sector})</option>`).join('');
+function confirmarFilaEcommersEnBox(id) {
+  if (!hasValidAdminSession()) return;
+  const g = state.guias.find(x => x.id === id);
+  if (!g) return;
+  if (!g.box) {
+    alert('Seleccioná primero el Box destino en la fila.');
+    return;
+  }
+  const opActual = (state.warehouseOperarioInput || '').trim().toUpperCase();
+  if (opActual) {
+    g.operario = opActual;
+    g.servicioTomado = true;
+  }
+  g.ecommersChecked = true;
+  g.fase = 3;
+  g.espacioLiberado = false;
+  g.fechaUbicacion = todayStr();
+  g.fechaHoraUbicacion = exactDateTimeStr();
+  g.fechaActualizacion = todayStr();
+  if (!g.pesoBalanza) g.pesoBalanza = parseFloat(g.peso) || 0;
+  if (!g.pesoNeto) g.pesoNeto = Math.max(0, Number(((g.pesoBalanza || 0) - (g.tara || 0)).toFixed(3)));
+  saveState();
+  guardarGuiaEnSupabase(g);
+  renderPlanillaEcommers();
+  renderMapaVolumetria();
 }
 
-function calcularOcupacionBox(nombreBox) {
-  const boxCfg = state.boxes[nombreBox] || { capBultos: 40, capKg: 800, sector: 'TUC - Nuevo Edificio Courier', orientacion: '', estado: 'ACTIVO' };
-  const guiasEnBox = state.guias.filter(g => !g.espacioLiberado && g.fase >= 2 && (g.box || '').toLowerCase() === nombreBox.toLowerCase());
-  const bultosOcupados = guiasEnBox.reduce((acc, g) => acc + (parseInt(g.bultos, 10) || 0), 0);
-  const kgOcupados = guiasEnBox.reduce((acc, g) => {
-    const pesoEfectivo = (g.problemaPeso && g.pesoNeto > 0) ? g.pesoNeto : (parseFloat(g.peso) || 0);
-    return acc + pesoEfectivo;
-  }, 0);
-
-  const pctBultos = boxCfg.capBultos > 0 ? Math.round((bultosOcupados / boxCfg.capBultos) * 100) : 0;
-  const pctKg = boxCfg.capKg > 0 ? Math.round((kgOcupados / boxCfg.capKg) * 100) : 0;
-  const pctOcupacion = Math.max(pctBultos, pctKg);
-
-  return {
-    boxName: nombreBox,
-    boxCfg,
-    guiasEnBox,
-    bultosOcupados,
-    kgOcupados,
-    libreBultos: Math.max(0, (boxCfg.capBultos || 40) - bultosOcupados),
-    libreKg: Math.max(0, (boxCfg.capKg || 800) - kgOcupados),
-    pctOcupacion
-  };
+/* ================= IMPORTAR EXPORT WMS (.XLSX / .CSV) ================= */
+function buscarEnWms(guiaHija) {
+  const key = String(guiaHija || '').trim().toUpperCase();
+  if (!key || !state.wmsIndex) return null;
+  return state.wmsIndex[key] || null;
 }
 
-function buscarSugerenciaUnificacion(consignatario, bultosReq, pesoReq, excludeGuiaId = null) {
-  const key = normTenant(consignatario);
-  if (!key) return null;
-  const bReq = parseInt(bultosReq, 10) || 0;
-  const pReq = parseFloat(pesoReq) || 0;
-
-  const boxNames = new Set([
-    ...Object.keys(state.boxes || {}),
-    ...state.guias.filter(g => !g.espacioLiberado && g.box).map(g => g.box)
-  ]);
-
-  let mejorCandidato = null;
-  boxNames.forEach(bName => {
-    if (!bName) return;
-    asegurarBoxEnMapa(bName);
-    const info = calcularOcupacionBox(bName);
-    if (info.boxCfg.estado === 'SATURADO_BLOQUEADO') return;
-
-    const tieneMismoCons = info.guiasEnBox.some(g =>
-      g.id !== excludeGuiaId && (g.consignatarioKey || normTenant(g.consignatario)) === key
-    );
-    if (!tieneMismoCons) return;
-
-    const cabeBultos = info.libreBultos >= bReq;
-    const cabeKg = info.libreKg >= pReq;
-    if (cabeBultos && cabeKg) {
-      if (!mejorCandidato || info.pctOcupacion > mejorCandidato.pctOcupacion) {
-        mejorCandidato = info;
-      }
+function cruzarModalConExportWms(silencioso = false) {
+  const infoEl = document.getElementById('editCruceWmsInfo');
+  if (!infoEl) return;
+  const guiaTxt = (document.getElementById('editGuia')?.value || '').trim().toUpperCase();
+  if (!guiaTxt) {
+    if (!silencioso) { infoEl.classList.remove('hidden'); infoEl.innerHTML = `<p>⚠️ Ingresá primero una <b>Guía hija</b> para buscar en el Export WMS.</p>`; }
+    return;
+  }
+  const match = buscarEnWms(guiaTxt);
+  if (!match) {
+    if (!silencioso) {
+      infoEl.classList.remove('hidden');
+      infoEl.innerHTML = state.wmsHasExport
+        ? `<p>🔍 La guía <b>${guiaTxt}</b> no figura en el Export WMS cargado (<i>${state.wmsFileName || 'archivo'}</i>).</p>`
+        : `<p>ℹ️ No hay archivo Export WMS cargado. Importalo desde la barra <b>📥 Importar / Exportar</b>.</p>`;
     }
+    return;
+  }
+  const lpnStr = (match.lpns || []).join(', ');
+  const bultosWms = match.bultos || 0;
+  const pesoWms = match.peso || 0;
+  if (lpnStr && !document.getElementById('editLpns').value.trim()) document.getElementById('editLpns').value = lpnStr;
+  if (bultosWms > 0) document.getElementById('editBultos').value = bultosWms;
+  if (pesoWms > 0) document.getElementById('editPeso').value = pesoWms;
+  actualizarSugerenciaEnModalEditar();
+  infoEl.classList.remove('hidden');
+  infoEl.innerHTML = `<p>✅ <b>Cruce con Export WMS:</b> LPN <code>${lpnStr || '-'}</code> · Bultos: <b>${bultosWms}</b> (Disp: <b>${match.disponibles ?? bultosWms}</b>) · Peso: <b>${pesoWms} kg</b>${match.box ? ` · Ubicación WMS: <b>${match.box}</b>` : ''}</p>`;
+}
+
+function importarExportWms(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+
+  const prof = state.adminProfiles[state.activeAdminProfileId] || state.adminProfiles[PROGRAMMER_ID];
+  const extPermitidas = (prof?.extensiones || '.xlsx,.xls,.csv')
+    .split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+  const fileNameLower = file.name.toLowerCase();
+  const extOk = extPermitidas.some(ext => fileNameLower.endsWith(ext.startsWith('.') ? ext : '.' + ext));
+  if (!extOk) {
+    alert(`⛔ Extensión no permitida para el perfil "${prof?.nombre || 'Admin'}". Extensiones habilitadas: ${extPermitidas.join(', ')}`);
+    event.target.value = '';
+    return;
+  }
+
+  const reader = new FileReader();
+  reader.onload = function (e) {
+    try {
+      let rows = [];
+      if (fileNameLower.endsWith('.csv')) {
+        const txt = new TextDecoder('utf-8').decode(e.target.result);
+        const wb = XLSX.read(txt, { type: 'string' });
+        rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' });
+      } else {
+        const data = new Uint8Array(e.target.result);
+        const wb = XLSX.read(data, { type: 'array' });
+        rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' });
+      }
+
+      const nuevoIndex = {};
+      rows.forEach(r => {
+        const keys = Object.keys(r);
+        const pick = (patterns) => {
+          const foundKey = keys.find(k => patterns.some(p => k.toLowerCase().replace(/[^a-z0-9]/g, '').includes(p)));
+          return foundKey ? r[foundKey] : '';
+        };
+
+        const guiaRaw = String(pick(['guiahija', 'guia', 'awb', 'hawb', 'piece']) || '').trim().toUpperCase();
+        if (!guiaRaw) return;
+
+        const lpnRaw = String(pick(['lpn', 'bulto', 'etiqueta', 'pallet', 'contenedor']) || '').trim().toUpperCase();
+        const bultosRaw = parseInt(pick(['bultos', 'qty', 'cantidad', 'piezas']), 10) || 0;
+        const dispRaw = parseInt(pick(['disponibles', 'disp', 'saldo', 'stock']), 10);
+        const pesoRaw = parseFloat(pick(['peso', 'weight', 'kg'])) || 0;
+        const boxRaw = String(pick(['box', 'ubicacion', 'location', 'posicion']) || '').trim();
+
+        if (!nuevoIndex[guiaRaw]) {
+          nuevoIndex[guiaRaw] = { guiaHija: guiaRaw, lpns: [], bultos: 0, disponibles: 0, peso: 0, box: boxRaw };
+        }
+        if (lpnRaw && !nuevoIndex[guiaRaw].lpns.includes(lpnRaw)) {
+          nuevoIndex[guiaRaw].lpns.push(lpnRaw);
+        }
+        if (bultosRaw > 0) nuevoIndex[guiaRaw].bultos = Math.max(nuevoIndex[guiaRaw].bultos, bultosRaw);
+        if (!Number.isNaN(dispRaw)) nuevoIndex[guiaRaw].disponibles = dispRaw;
+        if (pesoRaw > 0) nuevoIndex[guiaRaw].peso = Math.max(nuevoIndex[guiaRaw].peso, pesoRaw);
+        if (boxRaw && !nuevoIndex[guiaRaw].box) nuevoIndex[guiaRaw].box = boxRaw;
+      });
+
+      state.wmsIndex = nuevoIndex;
+      state.wmsHasExport = true;
+      state.wmsFileName = file.name;
+
+      let cruzadas = 0;
+      state.guias.forEach(g => {
+        const match = buscarEnWms(g.guiaHija);
+        if (match) {
+          if (match.lpns && match.lpns.length) g.lpns = [...new Set([...(g.lpns || []), ...match.lpns])];
+          if (match.bultos > 0) g.bultos = match.bultos;
+          if (match.peso > 0) g.peso = match.peso;
+          cruzadas++;
+          guardarGuiaEnSupabase(g);
+        }
+      });
+
+      saveState();
+      renderAll();
+      alert(`✅ Export WMS "${file.name}" procesado (${Object.keys(nuevoIndex).length} guías indexadas · ${cruzadas} cruzadas con tus guías).`);
+    } catch (err) {
+      alert('❌ No se pudo leer el archivo Export WMS. Verificá que sea un .xlsx, .xls o .csv válido.');
+    }
+  };
+  reader.readAsArrayBuffer(file);
+  event.target.value = '';
+}
+
+/* ================= MAPA / VOLUMETRÍA MULTIVISTA + SECTORES EDITABLES + UNIFICACIÓN ================= */
+function calcularOcupacionBoxes() {
+  const map = {};
+  Object.entries(state.boxes || {}).forEach(([nombre, cfg]) => {
+    map[nombre] = {
+      ...cfg,
+      nombre,
+      guias: [],
+      bultosOcupados: 0,
+      kgOcupados: 0,
+      pctBultos: 0,
+      pctKg: 0,
+      pctMax: 0,
+      consignatarios: {}
+    };
   });
 
-  return mejorCandidato;
+  state.guias.forEach(g => {
+    if (g.espacioLiberado || Number(g.fase) === 4) return;
+    if (!g.box) return;
+    if (!map[g.box]) {
+      const sectorDefault = Object.keys(state.sectors)[0] || 'PISO COU';
+      map[g.box] = {
+        nombre: g.box,
+        sector: sectorDefault,
+        orientacion: 'Ubicación asignada en operación',
+        capBultos: 40,
+        capKg: 800,
+        estado: 'ACTIVO',
+        nota: '',
+        guias: [],
+        bultosOcupados: 0,
+        kgOcupados: 0,
+        pctBultos: 0,
+        pctKg: 0,
+        pctMax: 0,
+        consignatarios: {}
+      };
+    }
+    const b = map[g.box];
+    const bultos = Number(g.bultos) || 0;
+    const kg = Number(g.pesoNeto) > 0 && g.problemaPeso ? Number(g.pesoNeto) : (Number(g.peso) || 0);
+    const consNombre = g.consignatario || 'SIN CONSIGNATARIO';
+
+    b.guias.push(g);
+    b.bultosOcupados += bultos;
+    b.kgOcupados += kg;
+    b.consignatarios[consNombre] = (b.consignatarios[consNombre] || 0) + 1;
+  });
+
+  Object.values(map).forEach(b => {
+    const capB = Math.max(1, Number(b.capBultos) || 40);
+    const capK = Math.max(1, Number(b.capKg) || 800);
+    b.pctBultos = Math.min(100, Math.round((b.bultosOcupados / capB) * 100));
+    b.pctKg = Math.min(100, Math.round((b.kgOcupados / capK) * 100));
+    b.pctMax = Math.max(b.pctBultos, b.pctKg);
+  });
+
+  return map;
 }
 
 function setMapaViewMode(mode) {
+  if (!['TARJETAS', 'SECTORES', 'GRILLA'].includes(mode)) return;
   state.mapaViewMode = mode;
   saveState();
-  renderVolumetriaMap();
-}
-
-function poblarSelectSectores(selectEl, selectedValue = '') {
-  if (!selectEl) return;
-  const names = Object.keys(state.sectors || {});
-  selectEl.innerHTML = names.map(s => `<option value="${s}" ${s === selectedValue ? 'selected' : ''}>${s}</option>`).join('');
+  renderMapaVolumetria();
 }
 
 function renderVolumetriaMap() {
-  Object.keys(state.boxes || {}).forEach(b => asegurarBoxEnMapa(b));
-  state.guias.forEach(g => {
-    if (g.box && !g.espacioLiberado) asegurarBoxEnMapa(g.box);
-  });
+  renderMapaVolumetria();
+}
+
+function renderMapaVolumetria() {
+  if (!hasValidAdminSession()) return;
+  const ocupacion = calcularOcupacionBoxes();
+  const todosBoxes = Object.values(ocupacion);
+
+  const sectorSel = document.getElementById('filtroSectorMapa');
+  const prevSector = sectorSel.value || 'TODOS';
+  const sectorNames = Object.keys(state.sectors || {});
+  sectorSel.innerHTML = `<option value="TODOS">Todos los sectores</option>` +
+    sectorNames.map(s => `<option value="${s}">${s}</option>`).join('');
+  sectorSel.value = sectorNames.includes(prevSector) || prevSector === 'TODOS' ? prevSector : 'TODOS';
+
+  const unifSel = document.getElementById('filtroUnificacionConsignatario');
+  const prevUnif = unifSel.value || '';
+  const consEntries = Object.entries(state.consignatarios || {});
+  unifSel.innerHTML = `<option value="">-- Sin filtro de unificación --</option>` +
+    consEntries.map(([k, nombre]) => `<option value="${k}">${nombre}</option>`).join('');
+  unifSel.value = prevUnif;
+
+  const txtBuscar = (document.getElementById('mapaBuscarTexto')?.value || '').trim().toUpperCase();
+  const sectorFiltro = sectorSel.value;
+  const ocupFiltro = document.getElementById('filtroOcupacionMapa').value;
+  const unifKey = unifSel.value;
+
+  const libresTot = todosBoxes.filter(b => b.pctMax === 0).length;
+  const conMargenTot = todosBoxes.filter(b => b.pctMax > 0 && b.pctMax < 85).length;
+  const alertaTot = todosBoxes.filter(b => b.pctMax >= 85).length;
+  const kpiPos = document.getElementById('kpiVolPosiciones');
+  if (kpiPos) kpiPos.textContent = todosBoxes.length;
+  const kpiLib = document.getElementById('kpiVolLibres');
+  if (kpiLib) kpiLib.textContent = libresTot;
+  const kpiEsp = document.getElementById('kpiVolConEspacio');
+  if (kpiEsp) kpiEsp.textContent = conMargenTot;
+  const kpiAle = document.getElementById('kpiVolAlertaCupo');
+  if (kpiAle) kpiAle.textContent = alertaTot;
+
+  document.getElementById('lblMapaResumenCapacidad').textContent =
+    `${todosBoxes.length} boxes · ${libresTot} libres · ${conMargenTot} con margen · ${alertaTot} en alerta (≥85%) · Sector: ${sectorFiltro}`;
+  document.getElementById('sideCntBoxes').textContent = todosBoxes.length;
 
   const mode = state.mapaViewMode || 'TARJETAS';
   document.getElementById('btnMapaVistaTarjetas').classList.toggle('active', mode === 'TARJETAS');
   document.getElementById('btnMapaVistaSectores').classList.toggle('active', mode === 'SECTORES');
   document.getElementById('btnMapaVistaGrilla').classList.toggle('active', mode === 'GRILLA');
 
-  const selSector = document.getElementById('filtroSectorMapa');
-  const prevSector = selSector.value || 'TODOS';
-  const sectorNames = Object.keys(state.sectors || {});
-  selSector.innerHTML = `<option value="TODOS">Todos los sectores</option>` +
-    sectorNames.map(s => `<option value="${s}">${s}</option>`).join('');
-  selSector.value = [...selSector.options].some(o => o.value === prevSector) ? prevSector : 'TODOS';
-
-  const selCons = document.getElementById('filtroUnificacionConsignatario');
-  const prevCons = selCons.value || '';
-  const consEntries = Object.entries(state.consignatarios || {});
-  selCons.innerHTML = `<option value="">-- Sin resaltar consignatario --</option>` +
-    consEntries.map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
-  selCons.value = prevCons;
-
-  const txtBuscar = (document.getElementById('mapaBuscarTexto')?.value || '').trim().toLowerCase();
-  const fSector = selSector.value;
-  const fOcup = document.getElementById('filtroOcupacionMapa').value;
-  const fCons = selCons.value;
-
-  const allBoxes = Object.keys(state.boxes).map(bName => calcularOcupacionBox(bName));
-
-  // KPIs de volumetría
-  const kpiPos = document.getElementById('kpiVolPosiciones');
-  const kpiLib = document.getElementById('kpiVolLibres');
-  const kpiEsp = document.getElementById('kpiVolConEspacio');
-  const kpiAle = document.getElementById('kpiVolAlertaCupo');
-  if (kpiPos) kpiPos.textContent = allBoxes.length;
-  if (kpiLib) kpiLib.textContent = allBoxes.filter(x => x.pctOcupacion === 0).length;
-  if (kpiEsp) kpiEsp.textContent = allBoxes.filter(x => x.pctOcupacion > 0 && x.pctOcupacion < 85).length;
-  if (kpiAle) kpiAle.textContent = allBoxes.filter(x => x.pctOcupacion >= 85).length;
-
-  const bannerUnify = document.getElementById('bannerUnificacionMapa');
-  if (fCons) {
-    const matches = allBoxes.filter(info => info.guiasEnBox.some(g => (g.consignatarioKey || normTenant(g.consignatario)) === fCons));
-    const nombreC = state.consignatarios[fCons] || fCons;
-    bannerUnify.classList.remove('hidden');
-    if (matches.length) {
-      bannerUnify.innerHTML = `
-        <p>🔗 <b>Unificación ${nombreC}:</b> presente en <b>${matches.map(m => `${m.boxName} (${m.pctOcupacion}%)`).join(', ')}</b>. Consolidá cargas nuevas en boxes con margen libre.</p>
-      `;
-    } else {
-      bannerUnify.innerHTML = `<p>ℹ️ <b>${nombreC}</b> no tiene guías activas ubicadas en boxes actualmente.</p>`;
-    }
+  const bannerUnif = document.getElementById('bannerUnificacionMapa');
+  if (unifKey) {
+    const nombreCons = state.consignatarios[unifKey] || unifKey;
+    const boxesMatch = todosBoxes.filter(b =>
+      b.guias.some(g => (g.consignatarioKey || normTenant(g.consignatario)) === unifKey)
+    );
+    const totalGuiasCons = boxesMatch.reduce((acc, b) => acc + b.guias.filter(g => (g.consignatarioKey || normTenant(g.consignatario)) === unifKey).length, 0);
+    bannerUnif.classList.remove('hidden');
+    bannerUnif.innerHTML = `
+      <p>🔗 <b>Unificación ${nombreCons}:</b> <b>${totalGuiasCons}</b> guía(s) repartidas en <b>${boxesMatch.length}</b> ubicación(es) (${boxesMatch.map(x => x.nombre).join(', ') || 'ninguna aún'}).</p>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('filtroUnificacionConsignatario').value=''; renderMapaVolumetria();">Limpiar unificación</button>
+    `;
   } else {
-    bannerUnify.classList.add('hidden');
+    bannerUnif.classList.add('hidden');
+    bannerUnif.innerHTML = '';
   }
 
-  const filtrados = allBoxes.filter(info => {
-    if (fSector !== 'TODOS' && info.boxCfg.sector !== fSector) return false;
-    if (fOcup === 'LIBRE' && info.pctOcupacion > 0) return false;
-    if (fOcup === 'CON_ESPACIO' && (info.pctOcupacion === 0 || info.pctOcupacion >= 85)) return false;
-    if (fOcup === 'CASI_LLENO_COMPLETO' && info.pctOcupacion < 85) return false;
-
+  const filtrados = todosBoxes.filter(b => {
+    if (sectorFiltro !== 'TODOS' && b.sector !== sectorFiltro) return false;
+    if (ocupFiltro === 'LIBRE' && b.pctMax > 0) return false;
+    if (ocupFiltro === 'CON_ESPACIO' && (b.pctMax === 0 || b.pctMax >= 85)) return false;
+    if (ocupFiltro === 'CASI_LLENO_COMPLETO' && b.pctMax < 85) return false;
+    if (unifKey) {
+      const tieneCons = b.guias.some(g => (g.consignatarioKey || normTenant(g.consignatario)) === unifKey);
+      if (!tieneCons) return false;
+    }
     if (txtBuscar) {
-      const secOrient = state.sectors[info.boxCfg.sector]?.orientacion || '';
-      const matchBox =
-        info.boxName.toLowerCase().includes(txtBuscar) ||
-        String(info.boxCfg.sector || '').toLowerCase().includes(txtBuscar) ||
-        String(info.boxCfg.orientacion || '').toLowerCase().includes(txtBuscar) ||
-        String(secOrient).toLowerCase().includes(txtBuscar);
-      const matchGuia = info.guiasEnBox.some(g =>
-        String(g.guiaHija || '').toLowerCase().includes(txtBuscar) ||
-        String(g.consignatario || '').toLowerCase().includes(txtBuscar) ||
-        String(g.turno || '').toLowerCase().includes(txtBuscar)
-      );
-      if (!matchBox && !matchGuia) return false;
+      const secMeta = (state.sectors || {})[b.sector] || {};
+      const hay = [
+        b.nombre, b.sector, b.orientacion, b.nota,
+        secMeta.orientacion || '', secMeta.nota || '',
+        ...b.guias.map(g => `${g.guiaHija || ''} ${g.consignatario || ''} ${g.turno || ''}`)
+      ].join(' ').toUpperCase();
+      if (!hay.includes(txtBuscar)) return false;
     }
     return true;
   });
 
-  const totalBultosAll = allBoxes.reduce((a, b) => a + b.bultosOcupados, 0);
-  const totalKgAll = allBoxes.reduce((a, b) => a + b.kgOcupados, 0);
-  document.getElementById('lblMapaResumenCapacidad').textContent =
-    `Mostrando ${filtrados.length} de ${allBoxes.length} ubicaciones · Bultos en boxes: ${totalBultosAll} · Peso en boxes: ${totalKgAll.toFixed(1)} kg`;
-
-  const sideCntBoxes = document.getElementById('sideCntBoxes');
-  if (sideCntBoxes) sideCntBoxes.textContent = allBoxes.length;
-
-  const container = document.getElementById('contenedorMultivistaMapa');
-  if (!filtrados.length) {
-    container.innerHTML = `<div class="empty-box" style="margin-top:10px;">No hay ubicaciones que coincidan con los filtros seleccionados.</div>`;
-    return;
-  }
+  const cont = document.getElementById('contenedorMultivistaMapa');
 
   if (mode === 'SECTORES') {
-    const grouped = {};
-    filtrados.forEach(info => {
-      const sName = info.boxCfg.sector || 'Sin sector';
-      if (!grouped[sName]) grouped[sName] = [];
-      grouped[sName].push(info);
+    const porSector = {};
+    sectorNames.forEach(s => {
+      porSector[s] = { nombre: s, meta: state.sectors[s], boxes: [], bultos: 0, kg: 0, capB: 0, capK: 0, guiasCount: 0 };
+    });
+    filtrados.forEach(b => {
+      if (!porSector[b.sector]) {
+        porSector[b.sector] = { nombre: b.sector, meta: { orientacion: '', nota: '' }, boxes: [], bultos: 0, kg: 0, capB: 0, capK: 0, guiasCount: 0 };
+      }
+      const grp = porSector[b.sector];
+      grp.boxes.push(b);
+      grp.bultos += b.bultosOcupados;
+      grp.kg += b.kgOcupados;
+      grp.capB += Number(b.capBultos) || 40;
+      grp.capK += Number(b.capKg) || 800;
+      grp.guiasCount += b.guias.length;
     });
 
-    container.innerHTML = `<div class="guia-list" style="margin-top:10px;">` + Object.entries(grouped).map(([sName, items]) => {
-      const sMeta = state.sectors[sName] || {};
-      const bSum = items.reduce((a, b) => a + b.bultosOcupados, 0);
-      const bCap = items.reduce((a, b) => a + (b.boxCfg.capBultos || 0), 0);
-      const kgSum = items.reduce((a, b) => a + b.kgOcupados, 0);
-      const pct = bCap > 0 ? Math.min(100, Math.round((bSum / bCap) * 100)) : 0;
-      const fillCls = pct >= 85 ? 'fill-full' : pct >= 55 ? 'fill-warn' : 'fill-ok';
+    const gruposActivos = Object.values(porSector).filter(g => g.boxes.length > 0);
+    if (!gruposActivos.length) {
+      cont.innerHTML = `<div class="empty-box" style="margin-top:10px;">No hay sectores o boxes que coincidan con el filtro actual.</div>`;
+      return;
+    }
 
+    cont.innerHTML = `<div class="vol-grid">` + gruposActivos.map(grp => {
+      const pctB = Math.min(100, Math.round((grp.bultos / Math.max(1, grp.capB)) * 100));
+      const pctK = Math.min(100, Math.round((grp.kg / Math.max(1, grp.capK)) * 100));
+      const pctMax = Math.max(pctB, pctK);
+      const fillClass = pctMax >= 85 ? 'fill-full' : (pctMax >= 60 ? 'fill-warn' : 'fill-ok');
+      const primerBox = grp.boxes[0]?.nombre || '';
       return `
-        <div class="guia-item">
-          <div class="guia-meta">
-            <div class="guia-title">
-              <span>🏭 ${sName}</span>
-              <span class="tag-pill">${items.length} box(es)</span>
-              <span class="tag-liberada">${pct}% bultos</span>
-            </div>
-            <div class="guia-sub">📍 Orientación: <b>${sMeta.orientacion || 'Sin orientación definida'}</b> · Bultos: <b>${bSum}/${bCap}</b> · Peso: <b>${kgSum.toFixed(1)} kg</b></div>
-            <div class="meter-bar" style="margin-top:4px;"><div class="meter-fill ${fillCls}" style="width:${pct}%;"></div></div>
-            <div class="box-guias-mini" style="margin-top:4px;">Boxes: ${items.map(i => `<b>${i.boxName}</b> (${i.pctOcupacion}%)`).join(' · ')}</div>
+        <div class="box-tile ${unifKey ? 'unify-match' : ''}" onclick="seleccionarBoxMapa('${primerBox}')">
+          <div class="box-header">
+            <span>🏭 ${grp.nombre}</span>
+            <span class="tag-pill">${grp.boxes.length} box(es)</span>
           </div>
-          <div class="flex-row">
-            <button type="button" class="btn btn-ghost btn-sm" onclick="seleccionarBoxMapa('${items[0].boxName}')">Abrir primer box</button>
+          ${grp.meta?.orientacion ? `<div class="box-orient">🧭 ${grp.meta.orientacion}</div>` : ''}
+          <div class="meter-bar"><div class="meter-fill ${fillClass}" style="width:${pctMax}%;"></div></div>
+          <div class="box-guias-mini">
+            Guías activas: <b>${grp.guiasCount}</b> · Bultos: <b>${grp.bultos}/${grp.capB}</b> (${pctB}%) · Peso: <b>${grp.kg.toFixed(1)}/${grp.capK} kg</b> (${pctK}%)
           </div>
+          <div class="box-guias-mini">Boxes: <b>${grp.boxes.map(x => x.nombre).join(', ')}</b></div>
         </div>
       `;
     }).join('') + `</div>`;
@@ -6080,38 +6311,41 @@ function renderVolumetriaMap() {
   }
 
   if (mode === 'GRILLA') {
-    container.innerHTML = `
+    if (!filtrados.length) {
+      cont.innerHTML = `<div class="empty-box" style="margin-top:10px;">No hay boxes que coincidan con el filtro actual.</div>`;
+      return;
+    }
+    cont.innerHTML = `
       <div class="sheet-wrapper">
-        <table class="ecommers-table" style="min-width:820px;">
+        <table class="ecommers-table" style="min-width:860px;">
           <thead>
             <tr>
               <th>Box</th>
               <th>Sector</th>
               <th>Orientación</th>
+              <th>Guías</th>
               <th>Bultos</th>
               <th>Peso (kg)</th>
               <th>Ocupación</th>
-              <th>Guías / Consignatarios</th>
+              <th>Consignatarios</th>
               <th>Acción</th>
             </tr>
           </thead>
           <tbody>
-            ${filtrados.map(info => {
-              const isSelected = state.selectedBoxMapa === info.boxName;
-              const isUnify = fCons && info.guiasEnBox.some(g => (g.consignatarioKey || normTenant(g.consignatario)) === fCons);
-              const guiasTxt = info.guiasEnBox.length
-                ? info.guiasEnBox.map(g => `${g.guiaHija} (${g.consignatario})`).join(', ')
-                : 'Libre';
+            ${filtrados.map(b => {
+              const isSelected = state.selectedBoxMapa === b.nombre;
+              const consResumen = Object.entries(b.consignatarios || {}).map(([c, n]) => `${c} (${n})`).join(', ') || '-';
               return `
-                <tr class="${isSelected ? 'row-checked' : ''} ${isUnify ? 'row-weight-alert' : ''}">
-                  <td><b>${info.boxName}</b></td>
-                  <td>${info.boxCfg.sector || '-'}</td>
-                  <td>${info.boxCfg.orientacion || state.sectors[info.boxCfg.sector]?.orientacion || '-'}</td>
-                  <td>${info.bultosOcupados} / ${info.boxCfg.capBultos}</td>
-                  <td>${info.kgOcupados.toFixed(1)} / ${info.boxCfg.capKg}</td>
-                  <td><b>${info.pctOcupacion}%</b></td>
-                  <td>${guiasTxt}</td>
-                  <td><button type="button" class="btn btn-sky btn-sm" onclick="seleccionarBoxMapa('${info.boxName}')">Ver / Editar</button></td>
+                <tr class="${isSelected ? 'row-checked' : ''} ${b.pctMax >= 85 ? 'row-weight-alert' : ''}" onclick="seleccionarBoxMapa('${b.nombre}')" style="cursor:pointer;">
+                  <td><b>${b.nombre}</b></td>
+                  <td>${b.sector}</td>
+                  <td>${b.orientacion || '-'}</td>
+                  <td>${b.guias.length}</td>
+                  <td>${b.bultosOcupados} / ${b.capBultos}</td>
+                  <td>${b.kgOcupados.toFixed(1)} / ${b.capKg}</td>
+                  <td><b>${b.pctMax}%</b></td>
+                  <td>${consResumen}</td>
+                  <td><button type="button" class="btn btn-ghost btn-sm" onclick="event.stopPropagation(); seleccionarBoxMapa('${b.nombre}')">Configurar</button></td>
                 </tr>
               `;
             }).join('')}
@@ -6122,110 +6356,125 @@ function renderVolumetriaMap() {
     return;
   }
 
-  // Vista TARJETAS
-  container.innerHTML = `<div class="vol-grid">` + filtrados.map(info => {
-    const isSelected = state.selectedBoxMapa === info.boxName;
-    const isUnifyMatch = fCons && info.guiasEnBox.some(g => (g.consignatarioKey || normTenant(g.consignatario)) === fCons);
-    const fillClass = info.pctOcupacion >= 85 ? 'fill-full' : info.pctOcupacion >= 55 ? 'fill-warn' : 'fill-ok';
-    const orientTxt = info.boxCfg.orientacion || state.sectors[info.boxCfg.sector]?.orientacion || '';
+  if (!filtrados.length) {
+    cont.innerHTML = `<div class="empty-box" style="margin-top:10px;">No hay boxes que coincidan con el filtro actual.</div>`;
+    return;
+  }
 
-    const guiasResumen = info.guiasEnBox.length
-      ? info.guiasEnBox.slice(0, 3).map(g => `• <b>${g.guiaHija}</b> (${g.consignatario})`).join('<br/>') +
-        (info.guiasEnBox.length > 3 ? `<br/>+${info.guiasEnBox.length - 3} más...` : '')
-      : 'Box libre';
+  cont.innerHTML = `<div class="vol-grid">` + filtrados.map(b => {
+    const fillClass = b.pctMax >= 85 ? 'fill-full' : (b.pctMax >= 60 ? 'fill-warn' : 'fill-ok');
+    const isSelected = state.selectedBoxMapa === b.nombre;
+    const isUnifyMatch = Boolean(unifKey && b.guias.some(g => (g.consignatarioKey || normTenant(g.consignatario)) === unifKey));
+    const consResumen = Object.entries(b.consignatarios || {}).map(([c, n]) => `${c} (${n})`).join(', ');
+    const guiasResumen = b.guias.map(g => `${g.turno || ''} ${g.guiaHija} [${g.consignatario}]`).join(' · ');
 
     return `
-      <div class="box-tile ${isSelected ? 'selected' : ''} ${isUnifyMatch ? 'unify-match' : ''}" onclick="seleccionarBoxMapa('${info.boxName}')">
+      <div class="box-tile ${isSelected ? 'selected' : ''} ${isUnifyMatch ? 'unify-match' : ''}" onclick="seleccionarBoxMapa('${b.nombre}')">
         <div class="box-header">
-          <span>${info.boxName}</span>
-          <span class="tag-pill">${info.pctOcupacion}%</span>
+          <span>📦 ${b.nombre}</span>
+          <span class="${b.pctMax >= 85 ? 'tag-warn' : 'tag-pill'}">${b.pctMax}%</span>
         </div>
-        <div class="box-sector">${info.boxCfg.sector || 'TUC'}</div>
-        ${orientTxt ? `<div class="box-orient">📍 ${orientTxt}</div>` : ''}
-        <div class="meter-bar">
-          <div class="meter-fill ${fillClass}" style="width:${Math.min(100, info.pctOcupacion)}%;"></div>
+        <div class="box-sector">${b.sector} · ${b.estado === 'EN_DEFINICION_TUC' ? 'EN DEFINICIÓN (TUC)' : (b.estado === 'SATURADO_BLOQUEADO' ? 'BLOQUEADO' : 'ACTIVO')}</div>
+        ${b.orientacion ? `<div class="box-orient">🧭 ${b.orientacion}</div>` : ''}
+        <div class="meter-bar"><div class="meter-fill ${fillClass}" style="width:${b.pctMax}%;"></div></div>
+        <div class="box-guias-mini">
+          Bultos: <b>${b.bultosOcupados}/${b.capBultos}</b> (${b.pctBultos}%) · Peso: <b>${b.kgOcupados.toFixed(1)}/${b.capKg} kg</b> (${b.pctKg}%)
         </div>
-        <div style="font-size:var(--fs-micro); color:#cbd5e1;">
-          Bultos: <b>${info.bultosOcupados}/${info.boxCfg.capBultos}</b> · Kg: <b>${info.kgOcupados.toFixed(1)}/${info.boxCfg.capKg}</b>
+        <div class="box-guias-mini">
+          ${consResumen ? `Clientes: <b>${consResumen}</b>` : '<i>Box libre para asignar</i>'}
         </div>
-        <div class="box-guias-mini">${guiasResumen}</div>
+        ${guiasResumen ? `<div class="box-guias-mini">${guiasResumen}</div>` : ''}
       </div>
     `;
   }).join('') + `</div>`;
 }
 
-function seleccionarBoxMapa(boxName) {
-  state.selectedBoxMapa = boxName;
-  asegurarBoxEnMapa(boxName);
-  const info = calcularOcupacionBox(boxName);
-  const panel = document.getElementById('panelDetalleBoxMapa');
-  panel.classList.remove('hidden');
+function seleccionarBoxMapa(nombreBox) {
+  if (!hasValidAdminSession()) return;
+  state.selectedBoxMapa = nombreBox;
+  saveState();
+  renderMapaVolumetria();
 
-  document.getElementById('lblBoxSeleccionadoTitulo').textContent = `Ubicación / Box: ${info.boxName}`;
-  document.getElementById('mapBoxNombre').value = info.boxName;
-  poblarSelectSectores(document.getElementById('mapBoxSector'), info.boxCfg.sector || 'TUC - Nuevo Edificio Courier');
-  document.getElementById('mapBoxOrientacion').value = info.boxCfg.orientacion || '';
-  document.getElementById('mapBoxCapBultos').value = info.boxCfg.capBultos || 40;
-  document.getElementById('mapBoxCapKg').value = info.boxCfg.capKg || 800;
-  document.getElementById('mapBoxEstado').value = info.boxCfg.estado || 'ACTIVO';
-  document.getElementById('mapBoxNota').value = info.boxCfg.nota || '';
+  const ocupacion = calcularOcupacionBoxes();
+  const b = ocupacion[nombreBox];
+  if (!b) return;
+
+  const secSel = document.getElementById('mapBoxSector');
+  secSel.innerHTML = Object.keys(state.sectors || {}).map(s => `<option value="${s}" ${b.sector === s ? 'selected' : ''}>${s}</option>`).join('');
+
+  document.getElementById('panelDetalleBoxMapa').classList.remove('hidden');
+  document.getElementById('lblBoxSeleccionadoTitulo').textContent = `📦 Configuración y Contenido de ${b.nombre}`;
+  document.getElementById('mapBoxNombre').value = b.nombre;
+  document.getElementById('mapBoxSector').value = b.sector;
+  document.getElementById('mapBoxOrientacion').value = b.orientacion || '';
+  document.getElementById('mapBoxCapBultos').value = b.capBultos;
+  document.getElementById('mapBoxCapKg').value = b.capKg;
+  document.getElementById('mapBoxEstado').value = b.estado || 'ACTIVO';
+  document.getElementById('mapBoxNota').value = b.nota || '';
   document.getElementById('lblBoxOcupacionResumen').textContent =
-    `Ocupado: ${info.bultosOcupados} bultos (${info.libreBultos} libres) · ${info.kgOcupados.toFixed(1)} kg (${info.libreKg.toFixed(1)} kg libres) · ${info.pctOcupacion}%`;
+    `Ocupación actual: ${b.bultosOcupados}/${b.capBultos} bultos (${b.pctBultos}%) · ${b.kgOcupados.toFixed(1)}/${b.capKg} kg (${b.pctKg}%)`;
 
-  const listEl = document.getElementById('listaGuiasEnBoxMapa');
-  listEl.innerHTML = info.guiasEnBox.length
-    ? info.guiasEnBox.map(g => `
+  const listaGuiasEl = document.getElementById('listaGuiasEnBoxMapa');
+  listaGuiasEl.innerHTML = b.guias.length
+    ? b.guias.map(g => `
       <div class="guia-item">
         <div class="guia-meta">
           <div class="guia-title">
-            <span class="turno-badge">${g.turno || '-'}</span>
-            <span>${g.guiaHija}</span>
+            <span class="turno-badge">${g.turno || 'S/T'}</span>
+            <span>Guía ${g.guiaHija}</span>
             <span class="tag-pill">${g.consignatario}</span>
+            ${badgeFaseHtml(g.fase, g.espacioLiberado)}
           </div>
-          <div class="guia-sub">Bultos: <b>${g.bultos || 0}</b> · Peso: <b>${g.peso || 0} kg</b> · Fase: <b>${g.fase}</b></div>
+          <div class="guia-sub">Bultos: <b>${g.bultos || 0}</b> · Peso: <b>${g.peso || 0} kg</b> · Operario: <b>${g.operario || '-'}</b></div>
         </div>
-        <button type="button" class="btn btn-sky btn-sm" onclick="abrirModalEditar('${g.id}')">✏️ Mover / Editar</button>
+        <div class="flex-row">
+          <button type="button" class="btn btn-teal btn-sm" onclick="liberarEspacioGuia('${g.id}', 'Liberado desde Mapa de Volumetría')">🔓 Liberar Espacio</button>
+        </div>
       </div>
     `).join('')
     : `<div class="empty-box">Este box no tiene guías activas asignadas.</div>`;
-
-  saveState();
-  renderVolumetriaMap();
 }
 
 function cerrarDetalleBoxMapa() {
   state.selectedBoxMapa = null;
   document.getElementById('panelDetalleBoxMapa').classList.add('hidden');
   saveState();
-  renderVolumetriaMap();
+  renderMapaVolumetria();
 }
 
 function guardarConfigBoxMapa() {
-  const bName = document.getElementById('mapBoxNombre').value.trim();
-  if (!bName) return;
-  asegurarBoxEnMapa(bName);
-  const sectorVal = document.getElementById('mapBoxSector').value;
-  if (!state.sectors[sectorVal]) {
-    state.sectors[sectorVal] = { nombre: sectorVal, orientacion: '', nota: '' };
-  }
-  state.boxes[bName] = {
-    ...state.boxes[bName],
-    nombre: bName,
-    sector: sectorVal,
-    orientacion: document.getElementById('mapBoxOrientacion').value.trim(),
-    capBultos: Math.max(1, parseInt(document.getElementById('mapBoxCapBultos').value, 10) || 40),
-    capKg: Math.max(1, parseFloat(document.getElementById('mapBoxCapKg').value) || 800),
-    estado: document.getElementById('mapBoxEstado').value,
-    nota: document.getElementById('mapBoxNota').value.trim()
+  if (!hasValidAdminSession()) return;
+  const nombre = document.getElementById('mapBoxNombre').value.trim();
+  if (!nombre) return;
+
+  const sector = document.getElementById('mapBoxSector').value;
+  const orientacion = (document.getElementById('mapBoxOrientacion')?.value || '').trim();
+  const capBultos = Math.max(1, parseInt(document.getElementById('mapBoxCapBultos').value, 10) || 40);
+  const capKg = Math.max(1, parseFloat(document.getElementById('mapBoxCapKg').value) || 800);
+  const estado = document.getElementById('mapBoxEstado').value;
+  const nota = document.getElementById('mapBoxNota').value.trim();
+
+  state.boxes[nombre] = {
+    ...(state.boxes[nombre] || { nombre }),
+    nombre,
+    sector,
+    orientacion,
+    capBultos,
+    capKg,
+    estado,
+    nota
   };
+
   saveState();
   renderAll();
-  seleccionarBoxMapa(bName);
-  alert(`✅ Configuración guardada para ${bName}.`);
+  seleccionarBoxMapa(nombre);
+  alert(`✅ Configuración de ${nombre} guardada.`);
 }
 
 function abrirModalNuevoBox() {
-  poblarSelectSectores(document.getElementById('newBoxSector'), 'PISO COU');
+  if (!hasValidAdminSession()) return;
+  const sel = document.getElementById('newBoxSector');
+  sel.innerHTML = Object.keys(state.sectors || {}).map(s => `<option value="${s}">${s}</option>`).join('');
   document.getElementById('newBoxNombre').value = '';
   document.getElementById('newBoxOrientacion').value = '';
   document.getElementById('newBoxCapBultos').value = '40';
@@ -6238,29 +6487,33 @@ function cerrarModalNuevoBox() {
 }
 
 function crearNuevoBoxMapa() {
+  if (!hasValidAdminSession()) return;
   const nombre = document.getElementById('newBoxNombre').value.trim();
+  const sector = document.getElementById('newBoxSector').value;
+  const orientacion = (document.getElementById('newBoxOrientacion')?.value || '').trim();
+  const capBultos = Math.max(1, parseInt(document.getElementById('newBoxCapBultos').value, 10) || 40);
+  const capKg = Math.max(1, parseFloat(document.getElementById('newBoxCapKg').value) || 800);
+
   if (!nombre) {
-    alert('Ingresá el código o nombre del box.');
+    alert('Ingresá el código o nombre del nuevo box.');
     return;
   }
-  const sector = document.getElementById('newBoxSector').value || 'PISO COU';
-  state.boxes[nombre] = {
-    nombre,
-    sector,
-    orientacion: document.getElementById('newBoxOrientacion').value.trim(),
-    capBultos: Math.max(1, parseInt(document.getElementById('newBoxCapBultos').value, 10) || 40),
-    capKg: Math.max(1, parseFloat(document.getElementById('newBoxCapKg').value) || 800),
-    estado: 'ACTIVO',
-    nota: ''
-  };
+  if (state.boxes[nombre]) {
+    alert('Ese box ya existe en el mapa.');
+    return;
+  }
+
+  state.boxes[nombre] = { nombre, sector, orientacion, capBultos, capKg, estado: 'ACTIVO', nota: '' };
+  state.selectedBoxMapa = nombre;
   saveState();
   cerrarModalNuevoBox();
   renderAll();
   seleccionarBoxMapa(nombre);
 }
 
-/* ================= MODAL GESTIÓN DE SECTORES EDITABLES ================= */
+/* ================= GESTIÓN DE SECTORES EDITABLES ================= */
 function abrirModalGestionSector() {
+  if (!hasValidAdminSession()) return;
   limpiarFormSectorModal();
   renderListaSectoresModal();
   document.getElementById('modalGestionSector').classList.remove('hidden');
@@ -6268,6 +6521,7 @@ function abrirModalGestionSector() {
 
 function cerrarModalGestionSector() {
   document.getElementById('modalGestionSector').classList.add('hidden');
+  renderMapaVolumetria();
 }
 
 function limpiarFormSectorModal() {
@@ -6277,8 +6531,8 @@ function limpiarFormSectorModal() {
   document.getElementById('secFormNota').value = '';
 }
 
-function editarSectorModal(nombre) {
-  const s = state.sectors[nombre];
+function editarSectorEnModal(nombre) {
+  const s = (state.sectors || {})[nombre];
   if (!s) return;
   document.getElementById('secEditOriginalNombre').value = nombre;
   document.getElementById('secFormNombre').value = s.nombre || nombre;
@@ -6287,320 +6541,73 @@ function editarSectorModal(nombre) {
 }
 
 function guardarSectorModal() {
+  if (!hasValidAdminSession()) return;
   const orig = (document.getElementById('secEditOriginalNombre').value || '').trim();
   const nuevoNombre = (document.getElementById('secFormNombre').value || '').trim();
-  if (!nuevoNombre) {
-    alert('Ingresá un nombre para el sector.');
-    return;
-  }
-  const orient = (document.getElementById('secFormOrientacion').value || '').trim();
+  const orientacion = (document.getElementById('secFormOrientacion').value || '').trim();
   const nota = (document.getElementById('secFormNota').value || '').trim();
 
+  if (!nuevoNombre) {
+    alert('Ingresá el nombre del sector.');
+    return;
+  }
+
   if (orig && orig !== nuevoNombre) {
+    if (state.sectors[nuevoNombre]) {
+      alert(`Ya existe un sector llamado "${nuevoNombre}".`);
+      return;
+    }
     delete state.sectors[orig];
     Object.values(state.boxes || {}).forEach(b => {
       if (b.sector === orig) b.sector = nuevoNombre;
     });
   }
 
-  state.sectors[nuevoNombre] = {
-    nombre: nuevoNombre,
-    orientacion: orient,
-    nota
-  };
-
+  state.sectors[nuevoNombre] = { nombre: nuevoNombre, orientacion, nota };
   saveState();
   limpiarFormSectorModal();
   renderListaSectoresModal();
-  renderVolumetriaMap();
+  renderMapaVolumetria();
+}
+
+function eliminarSectorModal(nombre) {
+  if (!hasValidAdminSession()) return;
+  const keys = Object.keys(state.sectors || {});
+  if (keys.length <= 1) {
+    alert('Debe quedar al menos un sector en el sistema.');
+    return;
+  }
+  const fallback = keys.find(k => k !== nombre) || 'PISO COU';
+  if (!confirm(`¿Eliminar el sector "${nombre}"? Los boxes asignados pasarán a "${fallback}".`)) return;
+
+  delete state.sectors[nombre];
+  Object.values(state.boxes || {}).forEach(b => {
+    if (b.sector === nombre) b.sector = fallback;
+  });
+  saveState();
+  limpiarFormSectorModal();
+  renderListaSectoresModal();
+  renderMapaVolumetria();
 }
 
 function renderListaSectoresModal() {
-  const el = document.getElementById('listaSectoresModal');
-  if (!el) return;
-  const entries = Object.entries(state.sectors || {});
-  el.innerHTML = entries.map(([name, meta]) => `
-    <div class="guia-item">
-      <div class="guia-meta">
-        <div class="guia-title"><span>🏭 ${name}</span></div>
-        <div class="guia-sub">Orientación: <b>${meta.orientacion || 'Sin definir'}</b>${meta.nota ? ` · ${meta.nota}` : ''}</div>
+  const box = document.getElementById('listaSectoresModal');
+  if (!box) return;
+  const list = Object.values(state.sectors || {});
+  box.innerHTML = list.length
+    ? list.map(s => `
+      <div class="guia-item">
+        <div class="guia-meta">
+          <div class="guia-title">🏭 ${s.nombre}</div>
+          <div class="guia-sub">${s.orientacion ? `🧭 ${s.orientacion}` : 'Sin orientación definida'}${s.nota ? ` · ${s.nota}` : ''}</div>
+        </div>
+        <div class="flex-row">
+          <button type="button" class="btn btn-sky btn-sm" onclick="editarSectorEnModal('${s.nombre.replace(/'/g, "\\'")}')">✏️ Editar</button>
+          <button type="button" class="btn btn-danger btn-sm" onclick="eliminarSectorModal('${s.nombre.replace(/'/g, "\\'")}')">🗑️</button>
+        </div>
       </div>
-      <button type="button" class="btn btn-sky btn-sm" onclick="editarSectorModal('${name.replace(/'/g, "\\'")}')">✏️ Editar</button>
-    </div>
-  `).join('');
-}
-
-/* ================= MODAL EDITAR / PROGRAMAR GUÍA ================= */
-function abrirModalEditar(id) {
-  if (!hasValidAdminSession()) return;
-  const g = state.guias.find(x => x.id === id);
-  if (!g) return;
-  poblarDatalistBoxes();
-
-  document.getElementById('editId').value = g.id;
-  document.getElementById('editGuia').value = g.guiaHija || '';
-  document.getElementById('editConsignatario').value = g.consignatario || '';
-  document.getElementById('editEstadoGuia').value = g.estadoGuia || 'CERRADA';
-  document.getElementById('editTipoRegimen').value = g.tipo || 'COURIER';
-  document.getElementById('editManifiesto').value = g.manifiesto || '';
-  document.getElementById('editBultos').value = g.bultos || '';
-  document.getElementById('editPeso').value = g.peso || '';
-  document.getElementById('editLpns').value = (g.lpns || []).join(', ');
-  document.getElementById('editOrigen').value = g.origen || '';
-  document.getElementById('editBox').value = g.box || '';
-  document.getElementById('editOperario').value = g.operario || '';
-  document.getElementById('editFase').value = String(g.fase || 2);
-
-  actualizarSugerenciaEnModalEditar();
-  cruzarModalConExportWms(true);
-  document.getElementById('modalEditar').classList.remove('hidden');
-}
-
-function cerrarModalEditar() {
-  document.getElementById('modalEditar').classList.add('hidden');
-}
-
-function actualizarSugerenciaEnModalEditar() {
-  const id = document.getElementById('editId').value;
-  const cons = document.getElementById('editConsignatario').value;
-  const bultos = document.getElementById('editBultos').value;
-  const peso = document.getElementById('editPeso').value;
-  const sug = buscarSugerenciaUnificacion(cons, bultos, peso, id);
-  const banner = document.getElementById('editSugerenciaUnificacion');
-
-  if (sug) {
-    banner.classList.remove('hidden');
-    banner.innerHTML = `
-      <p>💡 <b>Consolidación sugerida:</b> <b>${cons.toUpperCase()}</b> ya tiene carga en <b>${sug.boxName}</b> (${sug.pctOcupacion}% · ${sug.libreBultos} bultos / ${sug.libreKg.toFixed(1)} kg libres).</p>
-      <button type="button" class="btn btn-sky btn-sm" onclick="document.getElementById('editBox').value='${sug.boxName}'">Aplicar ${sug.boxName}</button>
-    `;
-  } else {
-    banner.classList.add('hidden');
-  }
-}
-
-/* Cruza la Guía hija en edición contra el índice del Export WMS cargado (sin sobreescribir campos ya cargados). */
-function parsearNumeroWms(val) {
-  if (typeof val === 'number') return Number.isFinite(val) ? val : 0;
-  const s = String(val ?? '').trim();
-  if (!s) return 0;
-  let limpio = s.replace(/\s+/g, '');
-  if (limpio.includes(',') && limpio.includes('.')) {
-    if (limpio.lastIndexOf(',') > limpio.lastIndexOf('.')) {
-      limpio = limpio.replace(/\./g, '').replace(',', '.');
-    } else {
-      limpio = limpio.replace(/,/g, '');
-    }
-  } else if (limpio.includes(',')) {
-    const partes = limpio.split(',');
-    limpio = (partes.length === 2 && partes[1].length <= 3)
-      ? limpio.replace(',', '.')
-      : limpio.replace(/,/g, '');
-  }
-  const n = parseFloat(limpio);
-  return Number.isFinite(n) ? n : 0;
-}
-
-function extraerDatosFilaWms(row) {
-  const mapa = {};
-  Object.keys(row || {}).forEach(k => {
-    mapa[String(k).trim().toLowerCase()] = row[k];
-  });
-
-  const guiaVal = String(
-    mapa['guia hija'] ?? mapa['guía hija'] ?? mapa['guia'] ?? mapa['guía'] ?? mapa['awb'] ?? mapa['hawb'] ?? ''
-  ).trim().toUpperCase();
-
-  const lpnVal = String(mapa['lpn'] ?? mapa['lpns'] ?? '').trim();
-  const bultosRaw = mapa['stock físico'] ?? mapa['stock fisico'] ?? mapa['disponible'] ?? mapa['bultos'] ?? mapa['cantidad'] ?? 0;
-  const bultosVal = Math.round(parsearNumeroWms(bultosRaw));
-
-  const pesoRaw = mapa['peso bruto'] ?? mapa['peso neto'] ?? mapa['peso'] ?? mapa['kg'] ?? 0;
-  const pesoVal = +parsearNumeroWms(pesoRaw).toFixed(3);
-
-  const ubicVal = String(mapa['ubicación'] ?? mapa['ubicacion'] ?? mapa['box'] ?? '').trim();
-
-  return { guiaVal, lpnVal, bultosVal, pesoVal, ubicVal };
-}
-
-function cruzarModalConExportWms(silencioso = false) {
-  const banner = document.getElementById('editCruceWmsInfo');
-  const guia = (document.getElementById('editGuia').value || '').trim().toUpperCase();
-  if (!guia) {
-    if (banner) banner.classList.add('hidden');
-    if (!silencioso) alert('Ingresá primero una Guía hija.');
-    return;
-  }
-
-  const hit = state.wmsIndex && state.wmsIndex[guia];
-  if (!hit || (!hit.bultos && !hit.peso && !(hit.lpns && hit.lpns.length))) {
-    if (banner) {
-      banner.classList.add('hidden');
-      banner.innerHTML = '';
-    }
-    if (!silencioso) {
-      alert(state.wmsHasExport
-        ? `No se encontró la guía "${guia}" en el Export WMS "${state.wmsFileName || 'cargado'}".`
-        : 'Todavía no importaste ningún archivo Export WMS.');
-    }
-    return;
-  }
-
-  const completados = [];
-  const elLpns = document.getElementById('editLpns');
-  if (Array.isArray(hit.lpns) && hit.lpns.length) {
-    const actuales = elLpns.value.split(',').map(s => s.trim()).filter(Boolean);
-    const fusionados = [...new Set([...actuales, ...hit.lpns])];
-    elLpns.value = fusionados.join(', ');
-    completados.push('LPN');
-  }
-
-  const elBultos = document.getElementById('editBultos');
-  if (hit.bultos > 0) {
-    elBultos.value = hit.bultos;
-    completados.push(`bultos (${hit.bultos})`);
-  }
-
-  const elPeso = document.getElementById('editPeso');
-  if (hit.peso > 0) {
-    elPeso.value = hit.peso;
-    completados.push(`peso (${hit.peso} kg)`);
-  }
-
-  actualizarSugerenciaEnModalEditar();
-
-  const resumenWms = [
-    Array.isArray(hit.lpns) && hit.lpns.length ? `LPN: ${hit.lpns.join(', ')}` : '',
-    hit.bultos ? `Bultos: ${hit.bultos}` : '',
-    hit.peso ? `Peso: ${hit.peso} kg` : '',
-    hit.ubicacionWms ? `Ubic. WMS: ${hit.ubicacionWms}` : ''
-  ].filter(Boolean).join(' · ');
-
-  if (banner) {
-    banner.classList.remove('hidden');
-    banner.innerHTML = `<p>🔗 <b>Export WMS</b> (${state.wmsFileName || 'archivo'}): ${resumenWms || 'guía encontrada'}${completados.length ? ` — <i>se completó ${completados.join(', ')}</i>` : ''}</p>`;
-  }
-}
-
-function guardarEdicionGuia() {
-  if (!hasValidAdminSession()) return;
-  const id = document.getElementById('editId').value;
-  const g = state.guias.find(x => x.id === id);
-  if (!g) return;
-
-  const consRaw = document.getElementById('editConsignatario').value.trim().toUpperCase();
-  const consKey = normTenant(consRaw || g.consignatario);
-  const boxVal = document.getElementById('editBox').value.trim();
-  const opVal = document.getElementById('editOperario').value.trim().toUpperCase();
-  const faseVal = parseInt(document.getElementById('editFase').value, 10) || 2;
-
-  g.guiaHija = document.getElementById('editGuia').value.trim() || g.guiaHija;
-  g.consignatario = consRaw || g.consignatario;
-  g.consignatarioKey = consKey;
-  if (consKey && g.consignatario) state.consignatarios[consKey] = g.consignatario;
-
-  g.estadoGuia = document.getElementById('editEstadoGuia').value;
-  g.tipo = document.getElementById('editTipoRegimen').value;
-  g.manifiesto = document.getElementById('editManifiesto').value.trim();
-  g.bultos = parseInt(document.getElementById('editBultos').value, 10) || 0;
-  g.peso = parseFloat(document.getElementById('editPeso').value) || 0;
-
-  const lpnsTxt = document.getElementById('editLpns').value.trim();
-  g.lpns = lpnsTxt ? lpnsTxt.split(',').map(s => s.trim()).filter(Boolean) : [];
-  g.origen = document.getElementById('editOrigen').value.trim();
-
-  if (boxVal) asegurarBoxEnMapa(boxVal);
-  g.box = boxVal;
-  g.operario = opVal;
-  g.servicioTomado = Boolean(opVal);
-  g.fase = faseVal;
-  g.espacioLiberado = (faseVal === 4);
-  if (faseVal === 4) {
-    g.fechaLiberacion = todayStr();
-    g.boxAnterior = g.boxAnterior || boxVal;
-    g.box = '';
-  }
-  if (faseVal >= 3 && boxVal) {
-    g.fechaUbicacion = todayStr();
-    if (!g.fechaHoraUbicacion) g.fechaHoraUbicacion = exactDateTimeStr();
-  }
-  g.fechaActualizacion = todayStr();
-
-  saveState();
-  cerrarModalEditar();
-  renderAll();
-}
-
-/* ================= IMPORTAR EXPORT WMS (.XLSX / .CSV) ================= */
-function importarExportWms(event) {
-  if (!hasValidAdminSession()) return;
-  const file = event.target.files[0];
-  if (!file) return;
-
-  const prof = state.adminProfiles[state.activeAdminProfileId] || state.adminProfiles[PROGRAMMER_ID];
-  const extPermitidas = (prof?.extensiones || '.xlsx,.xls,.csv')
-    .split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
-  const fileExt = '.' + (file.name.split('.').pop() || '').toLowerCase();
-  if (extPermitidas.length && !extPermitidas.includes(fileExt)) {
-    alert(`El perfil "${prof?.nombre}" solo permite importar extensiones: ${extPermitidas.join(', ')}. Archivo: ${fileExt}`);
-    event.target.value = '';
-    return;
-  }
-
-  const reader = new FileReader();
-  reader.onload = function (e) {
-    try {
-      const data = new Uint8Array(e.target.result);
-      const wb = XLSX.read(data, { type: 'array' });
-      const sheetName = wb.SheetNames[0];
-      const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { defval: '' });
-
-      const nuevoIndice = {};
-      let cruzadas = 0;
-
-      rows.forEach(row => {
-        const { guiaVal, lpnVal, bultosVal, pesoVal, ubicVal } = extraerDatosFilaWms(row);
-        if (!guiaVal) return;
-
-        if (!nuevoIndice[guiaVal]) {
-          nuevoIndice[guiaVal] = { lpns: [], bultos: 0, peso: 0, ubicacionWms: '' };
-        }
-        if (lpnVal && !nuevoIndice[guiaVal].lpns.includes(lpnVal)) {
-          nuevoIndice[guiaVal].lpns.push(lpnVal);
-        }
-        nuevoIndice[guiaVal].bultos = Math.max(0, (nuevoIndice[guiaVal].bultos || 0) + bultosVal);
-        nuevoIndice[guiaVal].peso = +Math.max(0, ((nuevoIndice[guiaVal].peso || 0) + pesoVal)).toFixed(3);
-        if (ubicVal && !nuevoIndice[guiaVal].ubicacionWms) nuevoIndice[guiaVal].ubicacionWms = ubicVal;
-      });
-
-      state.guias.forEach(g => {
-        const key = String(g.guiaHija || '').trim().toUpperCase();
-        if (nuevoIndice[key]) {
-          const hit = nuevoIndice[key];
-          if (hit.lpns.length) {
-            g.lpns = [...new Set([...(g.lpns || []), ...hit.lpns])];
-          }
-          if (!g.bultos && hit.bultos) g.bultos = hit.bultos;
-          if (!g.peso && hit.peso) g.peso = hit.peso;
-          g.fechaActualizacion = todayStr();
-          cruzadas++;
-        }
-      });
-
-      state.wmsIndex = nuevoIndice;
-      state.wmsHasExport = true;
-      state.wmsFileName = file.name;
-      saveState();
-      renderAll();
-
-      const ausentes = state.guias.filter(g => !g.espacioLiberado && estaAusenteEnExport(g)).length;
-      alert(`✅ Export WMS "${file.name}" importado: ${Object.keys(nuevoIndice).length} guías indexadas · ${cruzadas} guías actualizadas · ${ausentes} guía(s) activa(s) ausente(s) en el export.`);
-    } catch (err) {
-      alert('❌ No se pudo procesar el archivo importado: ' + err.message);
-    }
-  };
-  reader.readAsArrayBuffer(file);
-  event.target.value = '';
+    `).join('')
+    : `<div class="empty-box">No hay sectores configurados.</div>`;
 }
 
 /* ================= RENDER GLOBAL ================= */
@@ -6610,7 +6617,7 @@ function renderAll() {
   renderConsignatarioView();
   renderAdminView();
   renderWarehouseView();
-  renderVolumetriaMap();
+  renderMapaVolumetria();
   renderUsuariosYPerfilesCrud();
   actualizarBadgesGlobalesChat();
   if (!document.getElementById('ecommersPrintSection').classList.contains('hidden')) {
@@ -6618,183 +6625,323 @@ function renderAll() {
   }
 }
 
-/* ================= SINCRONIZACIÓN CON SUPABASE ================= */
-const SUPABASE_URL = "https://fuzgwrjqnbpljbryswyp.supabase.co";
-const SUPABASE_ANON_KEY = "sb_publishable_xXmqVS01bcZ-Orhkqq_wkA_6CHmTsOi";
+renderAll();
 
-const sbClient = window.supabase
-  ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
-  : null;
+/* =====================================================================
+   CONEXIÓN EN TIEMPO REAL CON SUPABASE (SINCRONIZACIÓN MULTI-DISPOSITIVO)
+   ===================================================================== */
+const SUPABASE_URL = 'https://fuzgwrjqnbpljbryswyp.supabase.co';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZ1emd3cmpxbmJwbGpicnlzd3lwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzUwMTMwMjcsImV4cCI6MjA5MDU4OTAyN30.X04a9wS5k9v3j6_v6Z9J8Q_3w_2X9J6Q_2X9J6Q_2X8';
+
+let sbClient = null;
+let sbChannel = null;
+let sbSyncTimer = null;
 
 function getSupabaseClient() {
+  if (sbClient) return sbClient;
+  if (window.supabase && typeof window.supabase.createClient === 'function') {
+    sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      auth: { persistSession: false, autoRefreshToken: false }
+    });
+  }
   return sbClient;
 }
 
-let isApplyingRemoteSync = false;
-let realtimeSyncChannel = null;
-
-function normalizarGuiaDesdeDb(row) {
-  const extra = (row && typeof row.datos === "object" && row.datos !== null) ? row.datos : {};
-  const numeroGuia = row.numero_guia ?? extra.guiaHija ?? extra.numero_guia ?? "";
-  const consignatario = row.consignatario ?? extra.consignatario ?? "";
-  const faseNum = parseInt(row.fase ?? extra.fase ?? 1, 10) || 1;
-  return {
-    ...extra,
-    id: String(row.id ?? extra.id),
-    guiaHija: String(extra.guiaHija || numeroGuia),
-    consignatario: String(consignatario),
-    consignatarioKey: extra.consignatarioKey || normTenant(consignatario),
-    fase: faseNum,
-    manifiesto: row.manifiesto ?? extra.manifiesto ?? "",
-    bultos: Number(row.bultos ?? extra.bultos ?? 0),
-    peso: Number(row.peso ?? extra.peso ?? 0),
-    box: row.box ?? extra.box ?? "",
-    updated_at: row.updated_at ?? extra.updated_at ?? null
-  };
+function setSyncStatusLabel(texto, color = 'var(--lime-bright)') {
+  const el = document.getElementById('lblSyncGlobal');
+  if (!el) return;
+  el.textContent = texto;
+  el.style.color = color;
 }
 
+/* --- Mapeo exacto a columnas reales de public.guias --- */
 function guiaParaDb(g) {
-  const id = String(g.id || `g_${Date.now()}`);
+  const consKey = g.consignatarioKey || normTenant(g.consignatario);
   return {
-    id,
-    numero_guia: String(g.guiaHija || g.numero_guia || id),
-    consignatario: String(g.consignatario || ""),
-    fase: String(g.fase ?? "1"),
-    estado: String(g.estadoGuia || g.estado || ""),
-    manifiesto: String(g.manifiesto || ""),
-    bultos: Number(g.bultos || 0),
-    peso: Number(g.peso || 0),
-    box: String(g.box || ""),
-    datos: { ...g, id },
+    id: String(g.id),
+    turno: g.turno || null,
+    guia_hija: g.guiaHija || '',
+    consignatario: g.consignatario || '',
+    consignatario_key: consKey || null,
+    estado_guia: g.estadoGuia || 'CERRADA',
+    tipo: g.tipo || 'COURIER',
+    manifiesto: g.manifiesto || '',
+    bultos: Number(g.bultos) || 1,
+    peso: Number(g.peso) || 0,
+    lpns: Array.isArray(g.lpns) ? g.lpns : [],
+    origen: g.origen || '',
+    box: g.box || '',
+    box_anterior: g.boxAnterior || '',
+    operario: g.operario || '',
+    servicio_tomado: Boolean(g.servicioTomado),
+    modo_libre: Boolean(g.modoLibre),
+    fase: Number(g.fase) || 1,
+    espacio_liberado: Boolean(g.espacioLiberado),
+    problema_peso: Boolean(g.problemaPeso),
+    peso_balanza: Number(g.pesoBalanza) || 0,
+    tara: Number(g.tara) || 0,
+    peso_neto: Number(g.pesoNeto) || 0,
+    obs_peso: g.obsPeso || '',
+    ecommers_checked: Boolean(g.ecommersChecked),
+    fecha_hora_carga: g.fechaHoraCarga || '',
+    fecha_creacion: g.fechaCreacion || todayStr(),
+    fecha_actualizacion: g.fechaActualizacion || todayStr(),
+    fecha_ubicacion: g.fechaUbicacion || '',
+    fecha_liberacion: g.fechaLiberacion || '',
+    observacion: g.observacion || '',
     updated_at: new Date().toISOString()
   };
 }
 
-function normalizarMensajeDesdeDb(row) {
-  const extra = (row && typeof row.datos === "object" && row.datos !== null) ? row.datos : {};
-  const ts = extra.timestamp || (row.created_at ? new Date(row.created_at).getTime() : Date.now());
+function normalizarGuiaDesdeDb(r) {
+  const consNombre = r.consignatario || '';
+  const consKey = r.consignatario_key || normTenant(consNombre);
   return {
-    ...extra,
-    id: String(row.id ?? extra.id),
-    consignatarioKey: extra.consignatarioKey || normTenant(row.cuenta || extra.consignatario || ""),
-    consignatario: extra.consignatario || row.cuenta || "",
-    remitenteTipo: extra.remitenteTipo || (String(row.rol || "").toUpperCase() === "ADMIN" ? "ADMIN" : "CONSIGNATARIO"),
-    autor: row.remitente || extra.autor || "",
-    mensaje: row.texto ?? extra.mensaje ?? "",
-    fecha: extra.fecha || exactDateTimeStr(),
-    timestamp: ts,
-    borrado: Boolean(row.borrado ?? extra.borrado ?? false),
-    oculto_admin: Boolean(row.oculto_admin ?? extra.oculto_admin ?? false),
-    oculto_consignatario: Boolean(row.oculto_consignatario ?? extra.oculto_consignatario ?? false),
-    hiddenForAdmin: Boolean(row.oculto_admin ?? extra.hiddenForAdmin ?? false),
-    hiddenForConsignee: Boolean(row.oculto_consignatario ?? extra.hiddenForConsignee ?? false)
+    id: String(r.id),
+    turno: r.turno || '',
+    guiaHija: r.guia_hija || '',
+    consignatario: consNombre,
+    consignatarioKey: consKey,
+    estadoGuia: r.estado_guia || 'CERRADA',
+    tipo: r.tipo || 'COURIER',
+    manifiesto: r.manifiesto || '',
+    bultos: Number(r.bultos) || 1,
+    peso: Number(r.peso) || 0,
+    lpns: Array.isArray(r.lpns) ? r.lpns : [],
+    origen: r.origen || '',
+    box: r.box || '',
+    boxAnterior: r.box_anterior || '',
+    operario: r.operario || '',
+    servicioTomado: Boolean(r.servicio_tomado),
+    modoLibre: Boolean(r.modo_libre),
+    fase: Number(r.fase) || 1,
+    espacioLiberado: Boolean(r.espacio_liberado),
+    problemaPeso: Boolean(r.problema_peso),
+    pesoBalanza: Number(r.peso_balanza) || 0,
+    tara: Number(r.tara) || 0,
+    pesoNeto: Number(r.peso_neto) || 0,
+    obsPeso: r.obs_peso || '',
+    ecommersChecked: Boolean(r.ecommers_checked),
+    fechaHoraCarga: r.fecha_hora_carga || '',
+    fechaCreacion: r.fecha_creacion || todayStr(),
+    fechaActualizacion: r.fecha_actualizacion || todayStr(),
+    fechaUbicacion: r.fecha_ubicacion || '',
+    fechaLiberacion: r.fecha_liberacion || '',
+    observacion: r.observacion || '',
+    _dbUpdatedAt: r.updated_at || ''
   };
 }
 
-function mensajeParaDb(m) {
-  const id = String(m.id || `msg_${Date.now()}`);
+/* --- Mapeo a public.consultas_consignatario (id, data jsonb, hidden_for_consignee, hidden_for_admin, deleted_at, updated_at) --- */
+function normalizarMensajeDesdeConsultaRow(row) {
+  if (!row) return null;
+  const d = (row.data && typeof row.data === 'object') ? row.data : {};
+  const consNombre = d.consignatario || d.cuenta || '';
+  const consKey = d.consignatarioKey || d.consignatario_key || normTenant(consNombre);
+  const remTipo = d.remitenteTipo || (String(d.rol || '').toUpperCase().includes('ADMIN') ? 'ADMIN' : 'CONSIGNATARIO');
+  const hCons = Boolean(row.hidden_for_consignee ?? d.hiddenForConsignee ?? d.hidden_for_consignee);
+  const hAdm = Boolean(row.hidden_for_admin ?? d.hiddenForAdmin ?? d.hidden_for_admin);
   return {
-    id,
-    cuenta: String(m.consignatario || m.consignatarioKey || ""),
-    remitente: String(m.autor || ""),
-    rol: String(m.remitenteTipo || "CONSIGNATARIO"),
-    texto: String(m.mensaje || ""),
-    leido: Boolean(m.leidoPorAdmin && m.leidoPorConsignatario),
-    oculto_admin: Boolean(m.oculto_admin ?? m.hiddenForAdmin ?? false),
-    oculto_consignatario: Boolean(m.oculto_consignatario ?? m.hiddenForConsignee ?? false),
-    borrado: Boolean(m.borrado ?? false),
-    datos: { ...m, id },
-    updated_at: new Date().toISOString()
+    id: String(row.id || d.id || ''),
+    consignatarioKey: consKey,
+    consignatario: consNombre,
+    remitenteTipo: remTipo,
+    referencia: d.referencia || 'General de Cuenta',
+    autor: d.autor || d.remitente || consNombre,
+    mensaje: d.mensaje || d.texto || '',
+    fecha: d.fecha || '',
+    timestamp: Number(d.timestamp) || Date.parse(row.updated_at || '') || 0,
+    leidoPorAdmin: Boolean(d.leidoPorAdmin),
+    leidoPorConsignatario: Boolean(d.leidoPorConsignatario),
+    hiddenForConsignee: hCons,
+    hidden_for_consignee: hCons,
+    hiddenForAdmin: hAdm,
+    hidden_for_admin: hAdm,
+    deleted_at: row.deleted_at || null
   };
-}
-
-async function sincronizarDesdeSupabase(motivo = "inicio") {
-  if (!sbClient || isApplyingRemoteSync) return;
-  try {
-    const [resGuias, resChat] = await Promise.all([
-      sbClient.from("guias").select("*").order("updated_at", { ascending: false }),
-      sbClient.from("mensajes_chat").select("*").order("created_at", { ascending: true })
-    ]);
-
-    isApplyingRemoteSync = true;
-
-    if (!resGuias.error && Array.isArray(resGuias.data)) {
-      state.guias = resGuias.data.map(normalizarGuiaDesdeDb);
-    }
-
-    if (!resChat.error && Array.isArray(resChat.data)) {
-      state.consultasConsignatario = resChat.data
-        .map(normalizarMensajeDesdeDb)
-        .filter(m => !m.borrado);
-    }
-
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    const lblSync = document.getElementById("lblSyncGlobal");
-    if (lblSync) {
-      lblSync.textContent = `Aeropuertos Argentina Cargas · Ezeiza / TCA / TUC · Supabase conectado (${exactDateTimeStr()})`;
-    }
-    renderAll();
-  } catch (err) {
-    console.warn(`[Supabase] Fallback local (${motivo}):`, err);
-  } finally {
-    isApplyingRemoteSync = false;
-  }
 }
 
 async function guardarGuiaEnSupabase(guia) {
-  if (!sbClient || !guia) return;
-  const { error } = await sbClient
-    .from("guias")
-    .upsert(guiaParaDb(guia), { onConflict: "id" });
-  if (error) console.error("[Supabase] Error guardando guía:", error.message);
+  const client = getSupabaseClient();
+  if (!client || !guia) return;
+  try {
+    const { error } = await client
+      .from('guias')
+      .upsert(guiaParaDb(guia), { onConflict: 'id' });
+    if (error) {
+      console.warn('[Supabase] Error guardando guía:', error.message);
+      setSyncStatusLabel(`⚠️ Aviso Supabase (guía): ${error.message}`, '#fde047');
+    } else {
+      setSyncStatusLabel(`🟢 Conectado a Supabase · Guardado ${exactDateTimeStr()}`, 'var(--lime-bright)');
+    }
+  } catch (e) {
+    console.warn('[Supabase] Excepción guardando guía:', e);
+  }
 }
 
 async function eliminarGuiaEnSupabase(id) {
-  if (!sbClient || !id) return;
-  const { error } = await sbClient
-    .from("guias")
-    .delete()
-    .eq("id", String(id));
-  if (error) console.error("[Supabase] Error eliminando guía:", error.message);
+  const client = getSupabaseClient();
+  if (!client || !id) return;
+  try {
+    const { error } = await client
+      .from('guias')
+      .delete()
+      .eq('id', String(id));
+    if (error) {
+      console.warn('[Supabase] Error eliminando guía:', error.message);
+    }
+  } catch (e) {
+    console.warn('[Supabase] Excepción eliminando guía:', e);
+  }
 }
 
-async function guardarMensajeEnSupabase(mensaje) {
-  if (!sbClient || !mensaje) return;
-  const { error } = await sbClient
-    .from("mensajes_chat")
-    .upsert(mensajeParaDb(mensaje), { onConflict: "id" });
-  if (error) console.error("[Supabase] Error guardando mensaje:", error.message);
+async function guardarMensajeEnSupabase(msg) {
+  const client = getSupabaseClient();
+  if (!client || !msg) return;
+  try {
+    const hCons = Boolean(msg.hiddenForConsignee ?? msg.hidden_for_consignee);
+    const hAdm = Boolean(msg.hiddenForAdmin ?? msg.hidden_for_admin);
+    const payloadData = {
+      ...msg,
+      hiddenForConsignee: hCons,
+      hidden_for_consignee: hCons,
+      hiddenForAdmin: hAdm,
+      hidden_for_admin: hAdm
+    };
+    const { error } = await client
+      .from('consultas_consignatario')
+      .upsert({
+        id: String(msg.id),
+        data: payloadData,
+        hidden_for_consignee: hCons,
+        hidden_for_admin: hAdm,
+        deleted_at: msg.deleted_at || null,
+        updated_at: new Date().toISOString()
+      }, { onConflict: 'id' });
+    if (error) {
+      console.warn('[Supabase] Error guardando mensaje:', error.message);
+      setSyncStatusLabel(`⚠️ Aviso Supabase (chat): ${error.message}`, '#fde047');
+    } else {
+      setSyncStatusLabel(`🟢 Conectado a Supabase · Chat sincronizado ${exactDateTimeStr()}`, 'var(--lime-bright)');
+    }
+  } catch (e) {
+    console.warn('[Supabase] Excepción guardando mensaje:', e);
+  }
 }
 
-async function ocultarMensajesEnSupabase(ids, rol) {
-  if (!sbClient || !Array.isArray(ids) || !ids.length) return;
-  const patch = rol === "CONSIGNATARIO"
-    ? { oculto_consignatario: true, updated_at: new Date().toISOString() }
-    : { oculto_admin: true, updated_at: new Date().toISOString() };
+async function sincronizarDesdeSupabase(motivo = 'inicio') {
+  const client = getSupabaseClient();
+  if (!client) {
+    setSyncStatusLabel('🟡 Sin cliente Supabase · Modo local', '#fde047');
+    return;
+  }
 
-  const { error } = await sbClient
-    .from("mensajes_chat")
-    .update(patch)
-    .in("id", ids);
-  if (error) console.error("[Supabase] Error ocultando mensajes:", error.message);
+  try {
+    setSyncStatusLabel(`🔄 Sincronizando con Supabase (${motivo})...`, '#7dd3fc');
+
+    const [resGuias, resConsultas] = await Promise.all([
+      client.from('guias').select('*').order('updated_at', { ascending: false }).limit(500),
+      client.from('consultas_consignatario').select('*').order('updated_at', { ascending: false }).limit(500)
+    ]);
+
+    if (resGuias.error) {
+      console.warn('[Supabase] Error leyendo guias:', resGuias.error.message);
+    } else if (Array.isArray(resGuias.data)) {
+      const dbGuias = resGuias.data.map(normalizarGuiaDesdeDb);
+      const dbIds = new Set(dbGuias.map(g => g.id));
+      const localUnicas = (state.guias || []).filter(g => !dbIds.has(g.id));
+
+      dbGuias.forEach(g => {
+        if (g.consignatarioKey && g.consignatario) {
+          state.consignatarios[g.consignatarioKey] = g.consignatario;
+        }
+        const maxT = turnoNumero(g.turno);
+        if (maxT < 999999 && maxT > (Number(state.turnoSeq) || 0)) {
+          state.turnoSeq = maxT;
+        }
+      });
+
+      state.guias = [...dbGuias, ...localUnicas];
+    }
+
+    const prevMsgIds = new Set((state.consultasConsignatario || []).map(m => m.id));
+    if (resConsultas.error) {
+      console.warn('[Supabase] Error leyendo consultas_consignatario:', resConsultas.error.message);
+    } else if (Array.isArray(resConsultas.data)) {
+      const dbMsgs = resConsultas.data
+        .filter(r => !r.deleted_at)
+        .map(normalizarMensajeDesdeConsultaRow)
+        .filter(m => m && m.id);
+
+      const dbMsgIds = new Set(dbMsgs.map(m => m.id));
+      const localUnicos = (state.consultasConsignatario || []).filter(m => !dbMsgIds.has(m.id));
+
+      const mergedMsgs = [...dbMsgs, ...localUnicos].sort((a, b) => (Number(a.timestamp) || 0) - (Number(b.timestamp) || 0));
+      const nuevosEntrantes = mergedMsgs.filter(m =>
+        !prevMsgIds.has(m.id) &&
+        m.remitenteTipo === 'CONSIGNATARIO' &&
+        !m.leidoPorAdmin &&
+        !esMensajeOcultoParaRol(m, 'ADMIN')
+      );
+
+      state.consultasConsignatario = mergedMsgs;
+      mergedMsgs.forEach(m => {
+        if (m.consignatarioKey && m.consignatario) {
+          state.consignatarios[m.consignatarioKey] = m.consignatario;
+        }
+      });
+
+      if (motivo !== 'inicio' && nuevosEntrantes.length) {
+        nuevosEntrantes.forEach(notificarMensajeNuevoAdmin);
+      }
+    }
+
+    saveState();
+    renderAll();
+    setSyncStatusLabel(`🟢 Supabase sincronizado (${state.guias.length} guías · ${state.consultasConsignatario.length} msgs)`, 'var(--lime-bright)');
+  } catch (err) {
+    console.warn('[Supabase] Error de sincronización:', err);
+    setSyncStatusLabel('🟡 Modo local (revisá conexión o RLS en Supabase)', '#fde047');
+  }
+}
+
+function programarSyncDebounced() {
+  clearTimeout(sbSyncTimer);
+  sbSyncTimer = setTimeout(() => {
+    sincronizarDesdeSupabase('realtime');
+  }, 250);
 }
 
 function iniciarRealtimeSupabase() {
-  if (!sbClient || realtimeSyncChannel) return;
-  realtimeSyncChannel = sbClient
-    .channel("tca-live-sync")
-    .on("postgres_changes", { event: "*", schema: "public", table: "guias" }, () => {
-      sincronizarDesdeSupabase("realtime-guias");
+  const client = getSupabaseClient();
+  if (!client || sbChannel) return;
+
+  sbChannel = client
+    .channel('operaciones-courier-realtime')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'guias' }, () => {
+      programarSyncDebounced();
     })
-    .on("postgres_changes", { event: "*", schema: "public", table: "mensajes_chat" }, () => {
-      sincronizarDesdeSupabase("realtime-chat");
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'consultas_consignatario' }, () => {
+      programarSyncDebounced();
     })
-    .subscribe();
+    .subscribe((status) => {
+      if (status === 'SUBSCRIBED') {
+        setSyncStatusLabel('🟢 En vivo con Supabase (Realtime activo)', 'var(--lime-bright)');
+      }
+    });
 }
 
-renderAll();
-sincronizarDesdeSupabase("inicio");
-iniciarRealtimeSupabase();
+(function arrancarSyncSupabase() {
+  const start = () => {
+    sincronizarDesdeSupabase('inicio');
+    iniciarRealtimeSupabase();
+  };
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', start);
+  } else {
+    start();
+  }
+})();
 </script>
 </body>
 </html>
