@@ -6618,7 +6618,183 @@ function renderAll() {
   }
 }
 
+/* ================= SINCRONIZACIÓN CON SUPABASE ================= */
+const SUPABASE_URL = "https://fuzgwrjqnbpljbryswyp.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_xXmqVS01bcZ-Orhkqq_wkA_6CHmTsOi";
+
+const sbClient = window.supabase
+  ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+  : null;
+
+function getSupabaseClient() {
+  return sbClient;
+}
+
+let isApplyingRemoteSync = false;
+let realtimeSyncChannel = null;
+
+function normalizarGuiaDesdeDb(row) {
+  const extra = (row && typeof row.datos === "object" && row.datos !== null) ? row.datos : {};
+  const numeroGuia = row.numero_guia ?? extra.guiaHija ?? extra.numero_guia ?? "";
+  const consignatario = row.consignatario ?? extra.consignatario ?? "";
+  const faseNum = parseInt(row.fase ?? extra.fase ?? 1, 10) || 1;
+  return {
+    ...extra,
+    id: String(row.id ?? extra.id),
+    guiaHija: String(extra.guiaHija || numeroGuia),
+    consignatario: String(consignatario),
+    consignatarioKey: extra.consignatarioKey || normTenant(consignatario),
+    fase: faseNum,
+    manifiesto: row.manifiesto ?? extra.manifiesto ?? "",
+    bultos: Number(row.bultos ?? extra.bultos ?? 0),
+    peso: Number(row.peso ?? extra.peso ?? 0),
+    box: row.box ?? extra.box ?? "",
+    updated_at: row.updated_at ?? extra.updated_at ?? null
+  };
+}
+
+function guiaParaDb(g) {
+  const id = String(g.id || `g_${Date.now()}`);
+  return {
+    id,
+    numero_guia: String(g.guiaHija || g.numero_guia || id),
+    consignatario: String(g.consignatario || ""),
+    fase: String(g.fase ?? "1"),
+    estado: String(g.estadoGuia || g.estado || ""),
+    manifiesto: String(g.manifiesto || ""),
+    bultos: Number(g.bultos || 0),
+    peso: Number(g.peso || 0),
+    box: String(g.box || ""),
+    datos: { ...g, id },
+    updated_at: new Date().toISOString()
+  };
+}
+
+function normalizarMensajeDesdeDb(row) {
+  const extra = (row && typeof row.datos === "object" && row.datos !== null) ? row.datos : {};
+  const ts = extra.timestamp || (row.created_at ? new Date(row.created_at).getTime() : Date.now());
+  return {
+    ...extra,
+    id: String(row.id ?? extra.id),
+    consignatarioKey: extra.consignatarioKey || normTenant(row.cuenta || extra.consignatario || ""),
+    consignatario: extra.consignatario || row.cuenta || "",
+    remitenteTipo: extra.remitenteTipo || (String(row.rol || "").toUpperCase() === "ADMIN" ? "ADMIN" : "CONSIGNATARIO"),
+    autor: row.remitente || extra.autor || "",
+    mensaje: row.texto ?? extra.mensaje ?? "",
+    fecha: extra.fecha || exactDateTimeStr(),
+    timestamp: ts,
+    borrado: Boolean(row.borrado ?? extra.borrado ?? false),
+    oculto_admin: Boolean(row.oculto_admin ?? extra.oculto_admin ?? false),
+    oculto_consignatario: Boolean(row.oculto_consignatario ?? extra.oculto_consignatario ?? false),
+    hiddenForAdmin: Boolean(row.oculto_admin ?? extra.hiddenForAdmin ?? false),
+    hiddenForConsignee: Boolean(row.oculto_consignatario ?? extra.hiddenForConsignee ?? false)
+  };
+}
+
+function mensajeParaDb(m) {
+  const id = String(m.id || `msg_${Date.now()}`);
+  return {
+    id,
+    cuenta: String(m.consignatario || m.consignatarioKey || ""),
+    remitente: String(m.autor || ""),
+    rol: String(m.remitenteTipo || "CONSIGNATARIO"),
+    texto: String(m.mensaje || ""),
+    leido: Boolean(m.leidoPorAdmin && m.leidoPorConsignatario),
+    oculto_admin: Boolean(m.oculto_admin ?? m.hiddenForAdmin ?? false),
+    oculto_consignatario: Boolean(m.oculto_consignatario ?? m.hiddenForConsignee ?? false),
+    borrado: Boolean(m.borrado ?? false),
+    datos: { ...m, id },
+    updated_at: new Date().toISOString()
+  };
+}
+
+async function sincronizarDesdeSupabase(motivo = "inicio") {
+  if (!sbClient || isApplyingRemoteSync) return;
+  try {
+    const [resGuias, resChat] = await Promise.all([
+      sbClient.from("guias").select("*").order("updated_at", { ascending: false }),
+      sbClient.from("mensajes_chat").select("*").order("created_at", { ascending: true })
+    ]);
+
+    isApplyingRemoteSync = true;
+
+    if (!resGuias.error && Array.isArray(resGuias.data)) {
+      state.guias = resGuias.data.map(normalizarGuiaDesdeDb);
+    }
+
+    if (!resChat.error && Array.isArray(resChat.data)) {
+      state.consultasConsignatario = resChat.data
+        .map(normalizarMensajeDesdeDb)
+        .filter(m => !m.borrado);
+    }
+
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    const lblSync = document.getElementById("lblSyncGlobal");
+    if (lblSync) {
+      lblSync.textContent = `Aeropuertos Argentina Cargas · Ezeiza / TCA / TUC · Supabase conectado (${exactDateTimeStr()})`;
+    }
+    renderAll();
+  } catch (err) {
+    console.warn(`[Supabase] Fallback local (${motivo}):`, err);
+  } finally {
+    isApplyingRemoteSync = false;
+  }
+}
+
+async function guardarGuiaEnSupabase(guia) {
+  if (!sbClient || !guia) return;
+  const { error } = await sbClient
+    .from("guias")
+    .upsert(guiaParaDb(guia), { onConflict: "id" });
+  if (error) console.error("[Supabase] Error guardando guía:", error.message);
+}
+
+async function eliminarGuiaEnSupabase(id) {
+  if (!sbClient || !id) return;
+  const { error } = await sbClient
+    .from("guias")
+    .delete()
+    .eq("id", String(id));
+  if (error) console.error("[Supabase] Error eliminando guía:", error.message);
+}
+
+async function guardarMensajeEnSupabase(mensaje) {
+  if (!sbClient || !mensaje) return;
+  const { error } = await sbClient
+    .from("mensajes_chat")
+    .upsert(mensajeParaDb(mensaje), { onConflict: "id" });
+  if (error) console.error("[Supabase] Error guardando mensaje:", error.message);
+}
+
+async function ocultarMensajesEnSupabase(ids, rol) {
+  if (!sbClient || !Array.isArray(ids) || !ids.length) return;
+  const patch = rol === "CONSIGNATARIO"
+    ? { oculto_consignatario: true, updated_at: new Date().toISOString() }
+    : { oculto_admin: true, updated_at: new Date().toISOString() };
+
+  const { error } = await sbClient
+    .from("mensajes_chat")
+    .update(patch)
+    .in("id", ids);
+  if (error) console.error("[Supabase] Error ocultando mensajes:", error.message);
+}
+
+function iniciarRealtimeSupabase() {
+  if (!sbClient || realtimeSyncChannel) return;
+  realtimeSyncChannel = sbClient
+    .channel("tca-live-sync")
+    .on("postgres_changes", { event: "*", schema: "public", table: "guias" }, () => {
+      sincronizarDesdeSupabase("realtime-guias");
+    })
+    .on("postgres_changes", { event: "*", schema: "public", table: "mensajes_chat" }, () => {
+      sincronizarDesdeSupabase("realtime-chat");
+    })
+    .subscribe();
+}
+
 renderAll();
+sincronizarDesdeSupabase("inicio");
+iniciarRealtimeSupabase();
 </script>
 </body>
 </html>
