@@ -596,6 +596,15 @@
     .gcard.f2 { border-left-color: #0284c7; }
     .gcard.f3 { border-left-color: #16a34a; background: rgba(34, 197, 94, 0.14); border-color: rgba(22, 163, 74, 0.5); }
     .gcard.lib { border-left-color: #14b8a6; opacity: 0.85; }
+    .gcard.peso-alerta { border-left-color: #dc2626 !important; background: rgba(239, 68, 68, 0.16) !important; border-color: rgba(220, 38, 38, 0.65) !important; }
+    .gcard.peso-alerta .gc-dest { color: #fca5a5; }
+    html[data-theme="claro"] .gcard.peso-alerta .gc-dest { color: #b91c1c; }
+    .gc-peso-alerta { display: inline-block; margin-top: 2px; font-size: var(--fs-micro); font-weight: 800; color: #fca5a5; }
+    html[data-theme="claro"] .gc-peso-alerta { color: #b91c1c; }
+    .alerta-peso-cons { margin-top: 12px; padding: 12px 14px; border-radius: 10px; background: rgba(239, 68, 68, 0.16); border: 2px solid rgba(220, 38, 38, 0.72); color: #fecaca; }
+    .alerta-peso-cons-tit { font-weight: 800; font-size: var(--fs-h3); color: #fca5a5; margin-bottom: 4px; }
+    html[data-theme="claro"] .alerta-peso-cons { background: rgba(239, 68, 68, 0.12); color: #7f1d1d; }
+    html[data-theme="claro"] .alerta-peso-cons-tit { color: #b91c1c; }
     .gc-turno { font-weight: 800; font-size: var(--fs-sub); white-space: nowrap; }
     .gc-sep { align-self: stretch; width: 1px; background: var(--border); }
     .gc-main { flex: 1; min-width: 0; display: grid; gap: 2px; }
@@ -705,6 +714,12 @@
       </button>
       <button type="button" class="nav-btn" id="btnTopImportExport" onclick="toggleTopImportExportDrawer()">
         📥 Importar / Exportar ▾
+      </button>
+      <button type="button" class="nav-btn hidden" id="btnConfigGlobalProg" onclick="abrirModalConfigGlobal()">
+        ⚙️ Configuración Global
+      </button>
+      <button type="button" class="nav-btn hidden" id="btnPrefijosPqProg" onclick="abrirModalPrefijosPQ()">
+        🏷️ Prefijos P/Q Consignatarios
       </button>
     </div>
     <span id="lblAdminSesionActiva" style="font-size:var(--fs-label); color:var(--lime-bright);"></span>
@@ -1024,10 +1039,7 @@
             <span>💬 Chat Consignatarios</span>
             <span class="unread-pill hidden" id="sideBadgeChatUnread">0</span>
           </button>
-          <button type="button" class="side-link-btn" onclick="irASeccionAdmin('secLibroSugerencias')">
-            <span>💡 Libro Sugerencias</span>
-            <span class="count-pill" id="sideCntSugerencias">0</span>
-          </button>
+
         </aside>
 
         <div id="adminMainSections">
@@ -1268,46 +1280,7 @@
               </div>
             </div>
           </div>
-
-          <!-- BLOQUE 3: LIBRO DE SUGERENCIAS -->
-          <div class="accordion-block" id="secLibroSugerencias">
-            <button type="button" class="accordion-header" onclick="toggleAccordion('secLibroSugerencias')">
-              <span>
-                💡 Libro de Sugerencias y Evolución de la App (<span id="cntHeaderSugerencias">0</span>)
-              </span>
-              <span class="accordion-chevron" id="ico_secLibroSugerencias">▸</span>
-            </button>
-            <div class="accordion-body hidden" id="body_secLibroSugerencias">
-              <div class="card-sub" style="margin-top:0;">
-                <strong style="font-size:var(--fs-sub); color:var(--lime-bright);">✍️ Nueva Sugerencia / Propuesta de Mejora Interna</strong>
-                <div class="grid-form" style="margin-top:8px;">
-                  <div>
-                    <label for="admSugTitulo">Título *</label>
-                    <input type="text" id="admSugTitulo" placeholder="Ej: Atajo de teclado para confirmar balanza" />
-                  </div>
-                  <div>
-                    <label for="admSugArea">Módulo</label>
-                    <select id="admSugArea">
-                      <option value="TCA Admin & WMS">TCA Admin &amp; WMS</option>
-                      <option value="Balanza y Warehouse">Balanza y Warehouse</option>
-                      <option value="Portal Consignatarios">Portal Consignatarios</option>
-                      <option value="Mapa / Volumetría">Mapa / Volumetría</option>
-                    </select>
-                  </div>
-                </div>
-                <div style="margin-top:8px;">
-                  <label for="admSugDetalle">Detalle de mejora *</label>
-                  <input type="text" id="admSugDetalle" placeholder="Describí la mejora propuesta..." />
-                </div>
-                <div class="flex-row" style="margin-top:8px;">
-                  <button type="button" class="btn btn-sky btn-sm" onclick="agregarSugerenciaLibro('ADMIN')">➕ Registrar Sugerencia</button>
-                </div>
-              </div>
-              <div id="listaSugerenciasAdmin" class="guia-list" style="margin-top:10px;"></div>
-            </div>
-          </div>
-
-        </div>
+</div>
       </div>
     </div>
   </section>
@@ -1331,7 +1304,7 @@
           </div>
           <div class="flex-row">
             <button type="button" class="btn btn-amber" onclick="abrirPlanillaEcommers()">
-              🖨️ Planilla "Imprimir ECOMMERS" (<span id="cntSeleccionEcommers">0</span>)
+              📋 Mis Guías Tomadas (<span id="cntSeleccionEcommers">0</span>)
             </button>
             <button type="button" class="btn btn-ghost" onclick="refrescarWarehouse()">🔄 Refrescar</button>
           </div>
@@ -1368,11 +1341,11 @@
 
     <div id="ecommersPrintSection" class="hidden">
       <div class="section-header no-print">
-        <h2>📋 Planilla de Trabajo &amp; Control Balanza ("Imprimir ECOMMERS")</h2>
+        <h2>📋 Mis Guías Tomadas · Control Balanza y Box (<span id="lblOperarioPlanilla">-</span>)</h2>
         <div class="flex-row">
-          <select id="filtroAlcanceEcommers" onchange="renderPlanillaEcommers()" style="width:auto; min-width:220px;">
-            <option value="SELECCIONADAS_O_TOMADAS">Guías tildadas / tomadas activas</option>
-            <option value="TODAS_ACTIVAS">Todas las guías activas en Warehouse</option>
+          <select id="filtroAlcanceEcommers" onchange="renderPlanillaEcommers()" style="width:auto; min-width:240px;">
+            <option value="MIS_TOMADAS_F2">Mis guías en traslado (Fase 2)</option>
+            <option value="MIS_TOMADAS_TODAS">Mis guías tomadas (incluye en Box)</option>
           </select>
           <button type="button" class="btn btn-lime" onclick="window.print()">🖨️ Imprimir Planilla</button>
           <button type="button" class="btn btn-ghost" onclick="cerrarPlanillaEcommers()">⬅️ Volver al Panel</button>
@@ -1555,6 +1528,13 @@
       </div>
     </div>
     <div class="creds-kpi-strip" id="movKpis"></div>
+    <div class="card-sub" id="movOperariosLibresBox" style="margin-top:10px;">
+      <div class="flex-row" style="justify-content:space-between; align-items:center; margin-bottom:8px;">
+        <strong style="font-size:var(--fs-h3); color:var(--lime-bright);">👷 Operarios Libres (sin trabajos tomados en Fase 2)</strong>
+        <span id="movOperariosLibresCount" class="tag-pill">0 libres</span>
+      </div>
+      <div id="movOperariosLibres" class="flex-row" style="gap:8px; flex-wrap:wrap; align-items:center;"></div>
+    </div>
     <div class="grid-form" style="margin-top:10px;">
       <div><label for="movBuscar">Buscar (turno, guía, consignatario, LPN, operario, box…)</label><input type="text" id="movBuscar" placeholder="Ej: T-003, NET COURIER, JAVIER…" oninput="renderMovimientos()" /></div>
       <div><label for="movFase">Fase</label><select id="movFase" onchange="renderMovimientos()"><option value="ACTIVAS">Fases 1, 2 y 3</option><option value="1">Solo Fase 1 · En turnero</option><option value="2">Solo Fase 2 · En traslado</option><option value="3">Solo Fase 3 · En box</option><option value="4">Liberadas (Fase 4)</option><option value="TODAS">Todas</option></select></div>
@@ -1590,6 +1570,8 @@
     <div class="section-header">
       <h2>👥 Gestor de Usuarios, Perfiles y Credenciales · Vista Dedicada</h2>
       <div class="flex-row">
+        <button type="button" class="btn btn-ghost btn-sm" onclick="setAllUsuarioAccordions(true)">➕ Expandir Todo</button>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="setAllUsuarioAccordions(false)">➖ Contraer Todo</button>
         <button type="button" class="btn btn-ghost btn-sm" onclick="switchMainView('viewAdmin')">⬅️ Volver a TCA Admin &amp; WMS</button>
       </div>
     </div>
@@ -1600,9 +1582,13 @@
       </div>
     </div>
 
-    <div class="card-sub">
-      <div class="flex-row" style="justify-content:space-between; margin-bottom:8px;">
-        <strong style="font-size:var(--fs-h3); color:var(--lime-bright);">🎟️ Lote de Credenciales para Consignatarios (CR-101 a CR-140 + Generador)</strong>
+    <div class="accordion-block" id="secUsrCredenciales">
+      <button type="button" class="accordion-header" onclick="toggleUsuarioAccordion('secUsrCredenciales')">
+        <span>🎟️ Lote de Credenciales para Consignatarios (CR-101 a CR-140 + Generador) <span class="count-pill" id="cntAccCredenciales">0</span></span>
+        <span class="accordion-chevron" id="ico_secUsrCredenciales">▸</span>
+      </button>
+      <div class="accordion-body hidden" id="body_secUsrCredenciales">
+      <div class="flex-row" style="justify-content:flex-end; margin-bottom:8px;">
         <span class="tag-prog" id="tagEstadoPermisoCredenciales">Solo PROGRAMADOR (Oscar Alfredo Benítez)</span>
       </div>
 
@@ -1649,10 +1635,15 @@
       </div>
 
       <div id="gridCredencialesPool" class="creds-pool-grid"></div>
+      </div>
     </div>
 
-    <div class="card-sub" style="margin-top:14px;">
-      <strong style="font-size:var(--fs-h3); color:var(--violet);">🛡️ Perfiles Internos (Programador Único, Administradores y Operadores)</strong>
+    <div class="accordion-block" id="secUsrPerfiles">
+      <button type="button" class="accordion-header" onclick="toggleUsuarioAccordion('secUsrPerfiles')">
+        <span>🛡️ Perfiles Internos (Programador Único, Administradores y Operadores) <span class="count-pill" id="cntAccPerfiles">0</span></span>
+        <span class="accordion-chevron" id="ico_secUsrPerfiles">▸</span>
+      </button>
+      <div class="accordion-body hidden" id="body_secUsrPerfiles">
       <input type="hidden" id="editAdminProfileId" />
       <div class="grid-form" style="margin-top:8px;">
         <div>
@@ -1699,10 +1690,15 @@
         <button type="button" class="btn btn-ghost btn-sm" onclick="limpiarFormAdminProfile()">Limpiar / Nuevo</button>
       </div>
       <div id="listaPerfilesInternosCrud" class="guia-list" style="margin-top:10px;"></div>
+      </div>
     </div>
 
-    <div class="card-sub" style="margin-top:14px;">
-      <strong style="font-size:var(--fs-h3); color:var(--lime-bright);">🏢 Cuentas / Usuarios Consignatarios (ABM Vinculado a Credencial)</strong>
+    <div class="accordion-block" id="secUsrConsignatarios">
+      <button type="button" class="accordion-header" onclick="toggleUsuarioAccordion('secUsrConsignatarios')">
+        <span>🏢 Cuentas / Usuarios Consignatarios (ABM Vinculado a Credencial) <span class="count-pill" id="cntAccConsignatarios">0</span></span>
+        <span class="accordion-chevron" id="ico_secUsrConsignatarios">▸</span>
+      </button>
+      <div class="accordion-body hidden" id="body_secUsrConsignatarios">
       <input type="hidden" id="editConsUserKey" />
       <div class="grid-form" style="margin-top:8px;">
         <div>
@@ -1742,6 +1738,7 @@
         <button type="button" class="btn btn-ghost btn-sm" onclick="limpiarFormConsignatarioCrud()">Limpiar / Nuevo</button>
       </div>
       <div id="listaConsignatariosCrud" class="guia-list" style="margin-top:10px;"></div>
+      </div>
     </div>
   </section>
 
@@ -2054,8 +2051,8 @@
         <datalist id="datalistBoxes"></datalist>
       </div>
       <div>
-        <label for="editOperario">Operario asignado (opcional)</label>
-        <input type="text" id="editOperario" placeholder="Dejar vacío para que lo tome Warehouse" />
+        <label for="editOperario">Operario asignado (disponibles primero)</label>
+        <select id="editOperario"></select>
       </div>
       <div>
         <label for="editFase">Fase de la Guía</label>
@@ -2574,6 +2571,33 @@ function enforceUniqueProgrammerRule(profilesObj) {
   if (!clean[PROGRAMMER_ID]) {
     clean[PROGRAMMER_ID] = { ...INITIAL_STATE.adminProfiles[PROGRAMMER_ID] };
   }
+  const DEFAULT_OPERADORES = [
+    { id: 'op_gonzalo_davini', nombre: 'Gonzalo Davini', pc: '' },
+    { id: 'op_agustin_dominguez', nombre: 'Agustin Dominguez', pc: '' },
+    { id: 'op_javier', nombre: 'Javier', pc: '' },
+    { id: 'op_mariano', nombre: 'Mariano', pc: '' },
+    { id: 'op_yanina_rodriguez', nombre: 'Yanina Rodriguez', pc: '' },
+    { id: 'op_facundo_kibiz', nombre: 'Facundo Kibiz', pc: '' },
+    { id: 'op_oscar_benitez', nombre: 'Oscar Benitez', pc: '' },
+    { id: 'op_nahuel_matuda', nombre: 'Nahuel Matuda', pc: '' },
+    { id: 'op_operador_agencia', nombre: 'Operador', pc: 'Equipo de chicos de agencia' }
+  ];
+  const nombresExistentes = new Set(Object.values(clean).map(p => normTenant(p.nombre)));
+  DEFAULT_OPERADORES.forEach(op => {
+    if (!clean[op.id] && !nombresExistentes.has(normTenant(op.nombre))) {
+      clean[op.id] = {
+        id: op.id,
+        nombre: op.nombre,
+        clave: '1234',
+        rol: 'OPERADOR',
+        protegido: false,
+        permisos: { consignatario: false, admin: false, warehouse: true, mapa: true, movimientos: true, usuarios: false, importExport: false },
+        pc: op.pc,
+        extensiones: '.xlsx,.xls,.csv'
+      };
+      nombresExistentes.add(normTenant(op.nombre));
+    }
+  });
   return clean;
 }
 
@@ -3032,9 +3056,14 @@ function applyNavigationVisibility() {
 
   const puedeUsuarios = sesionPuede('usuarios');
   const puedeImpExp = sesionPuede('importExport');
+  const esProg = isProgrammerSession();
   document.getElementById('tabBtnUsuariosPerfiles').classList.toggle('hidden', !puedeUsuarios);
   document.getElementById('btnTopImportExport').classList.toggle('hidden', !puedeImpExp);
-  const showSecondaryRow = !isConsignatarioSession && authOk && (puedeUsuarios || puedeImpExp) && (currentView === 'viewAdmin' || currentView === 'viewUsuariosPerfiles');
+  const btnCfgGlob = document.getElementById('btnConfigGlobalProg');
+  if (btnCfgGlob) btnCfgGlob.classList.toggle('hidden', !esProg);
+  const btnPrefPq = document.getElementById('btnPrefijosPqProg');
+  if (btnPrefPq) btnPrefPq.classList.toggle('hidden', !esProg);
+  const showSecondaryRow = !isConsignatarioSession && authOk && (puedeUsuarios || puedeImpExp || esProg) && (currentView === 'viewAdmin' || currentView === 'viewUsuariosPerfiles');
   document.getElementById('adminSecondaryNavRow').classList.toggle('hidden', !showSecondaryRow);
   if (currentView !== 'viewAdmin') {
     state.topImportExportOpen = false;
@@ -3927,6 +3956,22 @@ function aplicarPermisosPorRolForm() {
   cargarChecksPermisosForm(permisosPorDefecto(rol), false);
 }
 
+function toggleUsuarioAccordion(secId) {
+  const body = document.getElementById('body_' + secId);
+  const ico = document.getElementById('ico_' + secId);
+  if (!body) return;
+  const isHidden = body.classList.toggle('hidden');
+  if (ico) ico.classList.toggle('open', !isHidden);
+}
+function setAllUsuarioAccordions(expand) {
+  ['secUsrCredenciales', 'secUsrPerfiles', 'secUsrConsignatarios'].forEach(secId => {
+    const body = document.getElementById('body_' + secId);
+    const ico = document.getElementById('ico_' + secId);
+    if (body) body.classList.toggle('hidden', !expand);
+    if (ico) ico.classList.toggle('open', Boolean(expand));
+  });
+}
+
 function editarAdminProfileCrud(id) {
   const p = state.adminProfiles[id];
   if (!p) return;
@@ -4203,6 +4248,9 @@ function renderUsuariosYPerfilesCrud() {
   const esProg = isProgrammerSession();
 
   document.getElementById('cntNavUsuarios').textContent = profilesList.length + consList.length;
+  const cCred = document.getElementById('cntAccCredenciales'); if (cCred) cCred.textContent = (state.credencialesPool || []).length;
+  const cProf = document.getElementById('cntAccPerfiles'); if (cProf) cProf.textContent = profilesList.length;
+  const cCons = document.getElementById('cntAccConsignatarios'); if (cCons) cCons.textContent = consList.length;
   if (!window.__permChecksInit && !document.getElementById('editAdminProfileId').value) {
     window.__permChecksInit = true;
     cargarChecksPermisosForm(permisosPorDefecto('ADMINISTRADOR'), false);
@@ -4551,35 +4599,33 @@ function seleccionarTodosChatConsignatario() {
 async function persistirOcultadoMensajesSupabase(ids, rol) {
   const client = typeof getSupabaseClient === 'function' ? getSupabaseClient() : null;
   if (!client || !Array.isArray(ids) || !ids.length) return;
-  const patch = rol === 'CONSIGNATARIO'
-    ? { hidden_for_consignee: true, updated_at: new Date().toISOString() }
-    : { hidden_for_admin: true, updated_at: new Date().toISOString() };
-
-  const { error } = await client
-    .from('consultas_consignatario')
-    .update(patch)
-    .in('id', ids);
-
-  if (error) {
-    console.warn('[Supabase] Error al ocultar mensajes seleccionados:', error);
-    throw error;
-  }
-
+  const nowIso = new Date().toISOString();
+  const byId = new Map((state.consultasConsignatario || []).map(x => [x.id, x]));
+  const rows = [];
+  const soloIds = [];
   for (const msgId of ids) {
-    const localMsg = (state.consultasConsignatario || []).find(x => x.id === msgId);
-    if (!localMsg) continue;
-    const updatedData = {
-      ...localMsg,
-      hiddenForConsignee: rol === 'CONSIGNATARIO' ? true : Boolean(localMsg.hiddenForConsignee),
-      hiddenForAdmin: rol === 'ADMIN' ? true : Boolean(localMsg.hiddenForAdmin)
-    };
-    await client.from('consultas_consignatario').upsert({
+    const localMsg = byId.get(msgId);
+    if (!localMsg) { soloIds.push(msgId); continue; }
+    const hc = rol === 'CONSIGNATARIO' ? true : Boolean(localMsg.hiddenForConsignee || localMsg.hidden_for_consignee);
+    const ha = rol === 'ADMIN' ? true : Boolean(localMsg.hiddenForAdmin || localMsg.hidden_for_admin);
+    rows.push({
       id: msgId,
-      data: updatedData,
-      hidden_for_consignee: updatedData.hiddenForConsignee,
-      hidden_for_admin: updatedData.hiddenForAdmin,
-      updated_at: new Date().toISOString()
-    }, { onConflict: 'id' });
+      data: { ...localMsg, hiddenForConsignee: hc, hiddenForAdmin: ha, updated_at: nowIso },
+      hidden_for_consignee: hc,
+      hidden_for_admin: ha,
+      updated_at: nowIso
+    });
+  }
+  for (let i = 0; i < rows.length; i += 100) {
+    const { error } = await client.from('consultas_consignatario').upsert(rows.slice(i, i + 100), { onConflict: 'id' });
+    if (error) { console.warn('[Supabase] Error al ocultar mensajes:', error.message); throw error; }
+  }
+  if (soloIds.length) {
+    const patch = rol === 'CONSIGNATARIO'
+      ? { hidden_for_consignee: true, updated_at: nowIso }
+      : { hidden_for_admin: true, updated_at: nowIso };
+    const { error } = await client.from('consultas_consignatario').update(patch).in('id', soloIds);
+    if (error) { console.warn('[Supabase] Error al ocultar mensajes:', error.message); throw error; }
   }
 }
 
@@ -5164,18 +5210,38 @@ function escHtmlCons(v) {
   return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
+function calcDiferenciaPeso(g) {
+  const declarado = parseFloat(g?.peso) || 0;
+  const balanza = parseFloat(g?.pesoBalanza) || 0;
+  const tara = parseFloat(g?.tara) || 0;
+  const tienePesaje = balanza > 0 || Boolean(g?.problemaPeso);
+  const neto = g?.pesoNeto > 0 ? (parseFloat(g.pesoNeto) || 0) : Math.max(0, +(balanza - tara).toFixed(3));
+  if (!tienePesaje) {
+    return { tienePesaje: false, superaTolerancia: false, declarado, balanza, tara, neto, diffKg: 0, pct: 0, signo: '' };
+  }
+  const diffKg = +(neto - declarado).toFixed(2);
+  const pct = declarado > 0 ? +((diffKg / declarado) * 100).toFixed(1) : (neto > 0 ? 100 : 0);
+  const superaTolerancia = declarado > 0 ? Math.abs(pct) > 2 : Math.abs(diffKg) > 0;
+  const signo = diffKg > 0 ? '+' : '';
+  return { tienePesaje, superaTolerancia, declarado, balanza, tara, neto, diffKg, pct, signo };
+}
+
 function renderGuiaCompacta(g) {
   const lib = Boolean(g.espacioLiberado) || g.fase === 4;
-  const cls = lib ? 'lib' : 'f' + (g.fase >= 3 ? 3 : (g.fase || 1));
+  const dp = calcDiferenciaPeso(g);
+  const cls = (lib ? 'lib' : 'f' + (g.fase >= 3 ? 3 : (g.fase || 1))) + (dp.superaTolerancia ? ' peso-alerta' : '');
   const dest = lib ? (g.boxAnterior || g.box || '') : (g.box || '');
   const destHtml = (lib || g.fase >= 3)
     ? `<span class="gc-dest">${escHtmlCons(dest || 'Sin box')}</span>${lib ? '<span class="gc-tag">🔓 Espacio liberado</span>' : ''}`
+    : '';
+  const alertaHtml = dp.superaTolerancia
+    ? `<span class="gc-peso-alerta">⚠️ Dif. peso: ${dp.signo}${dp.pct}% (${dp.signo}${dp.diffKg} kg) · Pedir repesaje</span>`
     : '';
   return `
     <button type="button" class="gcard ${cls}" onclick="abrirDetalleGuiaConsignatario('${g.id}')">
       <span class="gc-turno">${escHtmlCons(g.turno || '-')}</span>
       <span class="gc-sep"></span>
-      <span class="gc-main"><span class="gc-guia">Guía ${escHtmlCons(g.guiaHija)}</span>${destHtml}</span>
+      <span class="gc-main"><span class="gc-guia">Guía ${escHtmlCons(g.guiaHija)}</span>${destHtml}${alertaHtml}</span>
       <span class="gc-chev">›</span>
     </button>`;
 }
@@ -5210,6 +5276,19 @@ function renderDetalleGuiaCons() {
     : '<span class="badge-fase f3">Fase 3 · Ubicada en Box</span>';
   const item = (l, v, full) => `<div class="det-item" ${full ? 'style="grid-column:1/-1;"' : ''}><span>${l}</span><b>${escHtmlCons(v === 0 || v ? v : '-')}</b></div>`;
   const dest = lib ? (g.boxAnterior || g.box || '') : (g.box || '');
+  const dp = calcDiferenciaPeso(g);
+  const alertaPesoHtml = dp.superaTolerancia ? `
+    <div class="alerta-peso-cons">
+      <div class="alerta-peso-cons-tit">⚠️ ALERTA: DIFERENCIA DE PESO SUPERIOR AL ±2%</div>
+      <div style="font-size:var(--fs-sub); line-height:1.45;">
+        Declarado: <b>${dp.declarado} kg</b> · Balanza: <b>${dp.balanza} kg</b>${dp.tara ? ` (Tara: ${dp.tara} kg)` : ''} · Neto real: <b>${dp.neto} kg</b><br/>
+        Diferencia detectada: <b>${dp.signo}${dp.diffKg} kg (${dp.signo}${dp.pct}%)</b> sobre la carga declarada.
+        ${g.obsPeso ? `<br/>Obs. balanza: <i>${escHtmlCons(g.obsPeso)}</i>` : ''}
+      </div>
+      <div style="margin-top:6px; font-size:var(--fs-label); font-weight:800;">
+        👉 Solicitá el servicio de repesaje por el portal de TCA.
+      </div>
+    </div>` : '';
   const destacado = (lib || g.fase >= 3)
     ? `<div class="destino-final ${lib ? 'lib' : ''}"><div class="destino-lbl">${lib ? '🔓 Espacio liberado · última ubicación' : '📍 Ubicación final'}</div><div class="destino-val">${escHtmlCons(dest || 'Sin box')}</div></div>`
     : '';
@@ -5219,6 +5298,7 @@ function renderDetalleGuiaCons() {
       <b style="font-size:var(--fs-h3);">Guía ${escHtmlCons(g.guiaHija)}</b>
       ${badge}
     </div>
+    ${alertaPesoHtml}
     ${destacado}
     <div class="det-grid">
       ${item('Consignatario', g.consignatario)}
@@ -5227,6 +5307,7 @@ function renderDetalleGuiaCons() {
       ${item('Manifiesto', g.manifiesto)}
       ${item('Bultos', g.bultos)}
       ${item('Peso declarado', (g.peso || 0) + ' kg')}
+      ${dp.tienePesaje ? item('Peso neto balanza', dp.neto + ' kg') : ''}
       ${item('Ingreso', g.fechaHoraCarga || g.fechaCreacion)}
       ${g.fase === 2 && !lib ? item('Box destino', g.box || 'A definir') : ''}
       ${g.fase >= 3 && !lib ? item('Ubicada el', g.fechaHoraUbicacion || g.fechaUbicacion) : ''}
@@ -5857,7 +5938,8 @@ function renderWarehouseView() {
   const finalizadas = state.guias.filter(g => g.fase === 3 && !g.espacioLiberado).sort(ordenarPorTurnoYHora);
 
   document.getElementById('cntNavWarehouse').textContent = activas.length;
-  document.getElementById('cntSeleccionEcommers').textContent = state.ecommersSelectedIds.length;
+  const misTomadasActivas = activas.filter(g => g.servicioTomado && opActual && normTenant(g.operario) === normTenant(opActual));
+  document.getElementById('cntSeleccionEcommers').textContent = misTomadasActivas.length;
 
   let listaMostrar = activas;
   if (filtro === 'SOLO_DISPONIBLES') {
@@ -5973,7 +6055,7 @@ function actualizarPesoFilaEcommers(id) {
   g.pesoBalanza = pesoBal;
   g.tara = tara;
   g.pesoNeto = neto;
-  g.problemaPeso = (pesoBal > 0 && Math.abs(neto - (parseFloat(g.peso) || 0)) > 0.05) || tara > 0;
+  const _decl = parseFloat(g.peso) || 0; g.problemaPeso = pesoBal > 0 && (_decl > 0 ? Math.abs((neto - _decl) / _decl) > 0.02 : neto > 0);
   g.fechaActualizacion = todayStr();
 
   saveState();
@@ -6008,23 +6090,29 @@ function confirmarFilaEcommersEnBox(id) {
 }
 
 function renderPlanillaEcommers() {
-  const alcance = document.getElementById('filtroAlcanceEcommers')?.value || 'SELECCIONADAS_O_TOMADAS';
+  const alcance = document.getElementById('filtroAlcanceEcommers')?.value || 'MIS_TOMADAS_F2';
   const opActual = (state.warehouseOperarioInput || '').trim().toUpperCase();
-
-  let filas = state.guias.filter(g => !g.espacioLiberado && g.fase >= 2);
-  if (alcance === 'SELECCIONADAS_O_TOMADAS') {
-    const filtradas = filas.filter(g =>
-      g.ecommersChecked ||
-      state.ecommersSelectedIds.includes(g.id) ||
-      (opActual && g.operario && g.operario.toUpperCase() === opActual)
-    );
-    if (filtradas.length) filas = filtradas;
-  }
-  filas.sort(ordenarPorTurnoYHora);
+  const lblOp = document.getElementById('lblOperarioPlanilla');
+  if (lblOp) lblOp.textContent = opActual || 'Sin operario';
 
   const tbody = document.getElementById('tbodyEcommers');
+  if (!opActual) {
+    tbody.innerHTML = `<tr><td colspan="14" style="text-align:center; padding:16px;">Ingresá tu nombre de operario en el panel anterior para ver tus guías tomadas.</td></tr>`;
+    return;
+  }
+
+  const opNorm = normTenant(opActual);
+  let filas = state.guias.filter(g =>
+    !g.espacioLiberado &&
+    g.servicioTomado &&
+    g.operario &&
+    normTenant(g.operario) === opNorm &&
+    (alcance === 'MIS_TOMADAS_F2' ? g.fase === 2 : g.fase >= 2)
+  );
+  filas.sort(ordenarPorTurnoYHora);
+
   if (!filas.length) {
-    tbody.innerHTML = `<tr><td colspan="14" style="text-align:center; padding:16px;">No hay guías para mostrar en la planilla.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="14" style="text-align:center; padding:16px;">No tenés guías tomadas por <b>${escHtmlCons(opActual)}</b> en este filtro.</td></tr>`;
     return;
   }
 
@@ -6555,6 +6643,58 @@ function renderListaSectoresModal() {
 }
 
 /* ================= MODAL EDITAR / PROGRAMAR GUÍA ================= */
+function poblarSelectOperariosEditar(valorActual = '', guiaActualId = '') {
+  const sel = document.getElementById('editOperario');
+  if (!sel) return;
+  state.adminProfiles = enforceUniqueProgrammerRule(state.adminProfiles);
+  const perfilesOp = Object.values(state.adminProfiles || {}).filter(p => p && p.rol === 'OPERADOR');
+  const ocupadosMap = new Map();
+  (state.guias || []).forEach(x => {
+    if (!x.espacioLiberado && Number(x.fase) === 2 && x.servicioTomado && x.operario && x.id !== guiaActualId) {
+      const k = normTenant(x.operario);
+      ocupadosMap.set(k, (ocupadosMap.get(k) || 0) + 1);
+    }
+  });
+
+  const libres = [];
+  const ocupados = [];
+  perfilesOp.forEach(p => {
+    const k = normTenant(p.nombre);
+    const n = ocupadosMap.get(k) || 0;
+    if (n === 0) libres.push(p);
+    else ocupados.push({ p, n });
+  });
+
+  const valNorm = normTenant(valorActual);
+  let matchedVal = '';
+  let optsHtml = '<option value="">-- Sin asignar (libre en Warehouse) --</option>';
+
+  if (libres.length) {
+    optsHtml += '<optgroup label="🟢 Operarios disponibles (libres)">' +
+      libres.map(p => {
+        const v = String(p.nombre || '').trim().toUpperCase();
+        if (valNorm && normTenant(v) === valNorm) matchedVal = v;
+        return `<option value="${escHtmlCons(v)}">🟢 ${escHtmlCons(p.nombre)}${p.pc ? ' (' + escHtmlCons(p.pc) + ')' : ''}</option>`;
+      }).join('') + '</optgroup>';
+  }
+  if (ocupados.length) {
+    optsHtml += '<optgroup label="🚚 Operarios con tareas en traslado">' +
+      ocupados.map(({ p, n }) => {
+        const v = String(p.nombre || '').trim().toUpperCase();
+        if (valNorm && normTenant(v) === valNorm) matchedVal = v;
+        return `<option value="${escHtmlCons(v)}">🚚 ${escHtmlCons(p.nombre)} (${n} en traslado)</option>`;
+      }).join('') + '</optgroup>';
+  }
+  if (valNorm && !matchedVal) {
+    const vAct = String(valorActual).trim().toUpperCase();
+    optsHtml += `<optgroup label="Asignado actualmente"><option value="${escHtmlCons(vAct)}">👷 ${escHtmlCons(vAct)} (actual)</option></optgroup>`;
+    matchedVal = vAct;
+  }
+
+  sel.innerHTML = optsHtml;
+  sel.value = matchedVal;
+}
+
 function abrirModalEditar(id) {
   if (!hasValidAdminSession()) return;
   const g = state.guias.find(x => x.id === id);
@@ -6572,7 +6712,7 @@ function abrirModalEditar(id) {
   document.getElementById('editLpns').value = (g.lpns || []).join(', ');
   document.getElementById('editOrigen').value = g.origen || '';
   document.getElementById('editBox').value = g.box || '';
-  document.getElementById('editOperario').value = g.operario || '';
+  poblarSelectOperariosEditar(g.operario || '', g.id);
   document.getElementById('editFase').value = String(g.fase || 2);
 
   actualizarSugerenciaEnModalEditar();
@@ -6947,6 +7087,37 @@ function renderMovimientos() {
   }).join('') + (rows.length > MAX ? `<tr><td colspan="9" style="text-align:center;">Mostrando ${MAX} de ${rows.length}. Usá los filtros o exportá a Excel para ver todo.</td></tr>` : '')
     : '<tr><td colspan="9" style="text-align:center; padding:16px;">No hay movimientos con los filtros actuales.</td></tr>';
 
+  // Panel de Operarios Libres (perfiles OPERADOR sin trabajos tomados en Fase 2)
+  const boxLibres = document.getElementById('movOperariosLibres');
+  const cntLibres = document.getElementById('movOperariosLibresCount');
+  if (boxLibres && cntLibres) {
+    state.adminProfiles = enforceUniqueProgrammerRule(state.adminProfiles);
+    const perfilesOp = Object.values(state.adminProfiles || {}).filter(p => p && p.rol === 'OPERADOR');
+    const ocupadosMap = new Map();
+    (state.guias || []).forEach(g => {
+      if (!g.espacioLiberado && Number(g.fase) === 2 && g.servicioTomado && g.operario) {
+        const k = normTenant(g.operario);
+        ocupadosMap.set(k, (ocupadosMap.get(k) || 0) + 1);
+      }
+    });
+    const libres = [];
+    const ocupados = [];
+    perfilesOp.forEach(p => {
+      const k = normTenant(p.nombre);
+      const nTrab = ocupadosMap.get(k) || 0;
+      if (nTrab === 0) libres.push(p);
+      else ocupados.push({ p, nTrab });
+    });
+    cntLibres.textContent = `${libres.length} libre(s) de ${perfilesOp.length} operador(es)`;
+    const chipsLibres = libres.map(p =>
+      `<span class="tag-liberada" style="font-size:var(--fs-sub); padding:5px 10px;">🟢 ${escHtmlCons(p.nombre)}${p.pc ? ` <small style="opacity:.8">(${escHtmlCons(p.pc)})</small>` : ''}</span>`
+    ).join('');
+    const chipsOcupados = ocupados.map(({ p, nTrab }) =>
+      `<span class="tag-taken" style="font-size:var(--fs-sub); padding:5px 10px;">🚚 ${escHtmlCons(p.nombre)} (${nTrab} en traslado)</span>`
+    ).join('');
+    boxLibres.innerHTML = (chipsLibres || '<span class="mov-sub">Todos los operadores tienen trabajos tomados en este momento.</span>') + (chipsOcupados ? '<span style="width:100%;height:0;"></span>' + chipsOcupados : '');
+  }
+
   const ops = {};
   rows.forEach(({ g, c }) => {
     if (!g.operario || c.fase === 1) return;
@@ -7056,21 +7227,32 @@ function renderAll() {
 
 
 /* ===================================================================== */
-/* CAPA DE SINCRONIZACIÓN SUPABASE v2                                    */
-/* guias + consultas_consignatario (fusión por campo, 3 vías)            */
-/* app_state (perfiles, consignatarios, credenciales, boxes, sectores,   */
-/*   sugerencias, turnoSeq) con control de versión (rev) optimista       */
+/* CAPA DE SINCRONIZACIÓN SUPABASE v3 (OPTIMIZADA PARA BAJO EGRESS)      */
+/* - Columnas explícitas (sin select('*'))                               */
+/* - Deltas Realtime por id/key en memoria (sin re-fetch completo)       */
+/* - app_state en 2 fases (key,rev liviano -> value solo si cambió rev)  */
+/* - Polling pausado en segundo plano + backoff exponencial en errores   */
 /* ===================================================================== */
 const SUPABASE_CONFIG_KEY = 'courier_tca_supabase_cfg_v1';
 const DEFAULT_SUPABASE_URL = window.SUPABASE_URL || 'https://fuzgwrjqnbpljbryswyp.supabase.co';
-/* ▼▼ PEGÁ ACÁ la clave pública (anon "eyJ..." o publishable "sb_publishable_...") para que TODOS los dispositivos la tengan.
-      Nunca uses la service_role / secret key en el navegador. También se puede cargar desde el indicador de sincronía del encabezado. */
+/* ▼▼ Clave pública (anon / publishable). Nunca usar service_role / secret key en el navegador. */
 const DEFAULT_SUPABASE_ANON_KEY = window.SUPABASE_ANON_KEY || 'sb_publishable_xXmqVS01bcZ-Orhkqq_wkA_6CHmTsOi';
 const SYNC_META_KEY = 'courier_tca_sync_meta_v2';
-const SYNC_POLL_MS = 20000, SYNC_FULL_MS = 120000, SYNC_OVERLAP_MS = 60000;
 
-let _supabaseClient = null, _supabaseRealtimeChannel = null;
-let _syncBusy = false, _syncAgain = false, _syncTimer = null, _lastFull = 0, _lastSyncOk = 0, _lastSig = '', _syncEstado = 'local', _syncDet = '';
+// Intervalos optimizados para minimizar Egress sin perder sincronía
+const SYNC_POLL_RT_MS = 300000;        // 5 min de respaldo cuando Realtime está SUBSCRIBED
+const SYNC_POLL_FALLBACK_MS = 60000;   // 60 s solo si Realtime está caído/desconectado
+const SYNC_FULL_MS = 1800000;          // 30 min para reconciliación completa de IDs borrados
+const SYNC_OVERLAP_MS = 5000;          // 5 s de solape (antes 60 s -> evitaba re-descargas 3x)
+const SYNC_VIS_MIN_HIDDEN_MS = 30000;  // Ignorar cambios de pestaña < 30 s si Realtime está sano
+const SYNC_VIS_FULL_HIDDEN_MS = 900000;// Reconciliación completa solo si estuvo oculto > 15 min
+const SYNC_BACKOFF_MAX_MS = 300000;    // Backoff máximo de 5 min ante errores consecutivos
+
+let _supabaseClient = null, _supabaseRealtimeChannel = null, _realtimeSubscribed = false;
+let _syncBusy = false, _syncAgain = false, _syncTimer = null, _pollTimer = null, _rtRenderTimer = null;
+let _lastFull = 0, _lastSyncOk = 0, _lastSig = '', _syncEstado = 'local', _syncDet = '';
+let _syncErrCount = 0, _hiddenSince = 0;
+const _syncStats = { restCalls: 0, rtDeltas: 0, sliceSkips: 0 };
 
 function getSupabaseConfig() {
   try {
@@ -7081,7 +7263,7 @@ function getSupabaseConfig() {
 function setSupabaseConfig(url, anonKey) {
   localStorage.setItem(SUPABASE_CONFIG_KEY, JSON.stringify({ url: String(url || '').trim(), anonKey: String(anonKey || '').trim() }));
   try { if (_supabaseClient && _supabaseRealtimeChannel) _supabaseClient.removeChannel(_supabaseRealtimeChannel); } catch (_) {}
-  _supabaseClient = null; _supabaseRealtimeChannel = null;
+  _supabaseClient = null; _supabaseRealtimeChannel = null; _realtimeSubscribed = false;
   return getSupabaseClient();
 }
 function getSupabaseClient() {
@@ -7098,24 +7280,24 @@ function getSupabaseClient() {
 /* ---------- Indicador de estado ---------- */
 const SYNC_UI = {
   local: ['⚪', 'Modo local', '#94a3b8'], sync: ['🟡', 'Sincronizando…', '#facc15'], ok: ['🟢', 'Conectado', '#a3e635'],
-  offline: ['🟠', 'Sin conexión · cambios guardados en este equipo', '#fb923c'], error: ['🔴', 'Error de sincronía', '#f87171']
+  offline: ['🟠', 'Sin conexión · cambios guardados en este equipo', '#fb923c'], paused: ['⏸️', 'En pausa por inactividad', '#facc15'], error: ['🔴', 'Error de sincronía', '#f87171']
 };
 function setSync(estado, det) {
   _syncEstado = estado; _syncDet = det || '';
   const p = document.getElementById('syncPill'); if (!p) return;
   const u = SYNC_UI[estado] || SYNC_UI.local;
   let t = u[1];
-  if (estado === 'ok' && _lastSyncOk) t += ' · último sync ' + new Date(_lastSyncOk).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  if (estado === 'ok' && _lastSyncOk) t += ' · ' + (_realtimeSubscribed ? 'RT · ' : '') + new Date(_lastSyncOk).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   p.textContent = u[0] + ' ' + t; p.style.color = u[2];
   p.title = det || 'Clic para ver el detalle y configurar la conexión';
 }
-function actualizarIndicadorSync() { /* compatibilidad: el estado ahora lo maneja setSync() */ }
+function actualizarIndicadorSync() { /* compatibilidad */ }
 
 /* ---------- Utilidades de fusión ---------- */
 const _j = v => JSON.stringify(v === undefined ? null : v);
 const _eq = (a, b) => _j(a) === _j(b);
 const _proj = (o, F) => { const r = {}; F.forEach(f => { r[f] = o[f]; }); return r; };
-function merge3(l, b, c, F) { // por campo: si solo cambió uno, gana el que cambió; si cambiaron ambos, gana la nube
+function merge3(l, b, c, F) {
   const r = {};
   F.forEach(f => { r[f] = _eq(l[f], b[f]) ? c[f] : (_eq(c[f], b[f]) ? l[f] : c[f]); });
   return r;
@@ -7124,7 +7306,11 @@ let _meta = (() => { try { return JSON.parse(localStorage.getItem(SYNC_META_KEY)
 const metaT = n => _meta[n] || (_meta[n] = { base: {}, since: '' });
 function guardarMeta() { try { localStorage.setItem(SYNC_META_KEY, JSON.stringify(_meta)); } catch (_) {} }
 
-/* ---------- Mapeos ---------- */
+/* ---------- Mapeos y columnas explícitas (sin select('*')) ---------- */
+const GUIAS_COLS_BASE = 'id,turno,guia_hija,consignatario,consignatario_key,estado_guia,tipo,manifiesto,bultos,peso,lpns,origen,box,box_anterior,operario,servicio_tomado,modo_libre,fase,espacio_liberado,problema_peso,peso_balanza,tara,peso_neto,obs_peso,ecommers_checked,fecha_hora_carga,timestamp_carga,fecha_creacion,fecha_actualizacion,fecha_ubicacion,fecha_hora_ubicacion,fecha_liberacion,observacion,updated_at';
+const GUIAS_COLS_FULL = GUIAS_COLS_BASE + ',ts_fase2,ts_tomado';
+const MSG_COLS = 'id,data,hidden_for_consignee,hidden_for_admin,deleted_at,updated_at';
+
 function msgToRow(msg) {
   const nowIso = new Date().toISOString();
   const hc = Boolean(msg.hiddenForConsignee || msg.hidden_for_consignee), ha = Boolean(msg.hiddenForAdmin || msg.hidden_for_admin);
@@ -7203,19 +7389,29 @@ const MSG_OR = ['leidoPorAdmin', 'leidoPorConsignatario', 'hiddenForConsignee', 
 
 const TABLAS = {
   guias: {
-    t: 'guias', get F() { return this.faltanCols ? GUIAS_F_BASE : GUIAS_F; }, optCols: ['ts_fase2', 'ts_tomado'], faltanCols: false, lista: () => state.guias, demo: id => /^g_demo_/.test(id),
+    t: 'guias',
+    get F() { return this.faltanCols ? GUIAS_F_BASE : GUIAS_F; },
+    get cols() { return this.faltanCols ? GUIAS_COLS_BASE : GUIAS_COLS_FULL; },
+    optCols: ['ts_fase2', 'ts_tomado'], faltanCols: false,
+    lista: () => state.guias, demo: id => /^g_demo_/.test(id),
     set: v => { state.guias = v.sort((a, b) => (Number(b.timestampCarga) || 0) - (Number(a.timestampCarga) || 0)); },
     fromRow: normalizarGuiaDesdeDb, canon: g => normalizarGuiaDesdeDb(guiaParaDb(g)), toRow: guiaParaDb,
     post: (r) => { if (r.consignatarioKey && r.consignatario) state.consignatarios[r.consignatarioKey] = r.consignatario; }
   },
   msgs: {
-    t: 'consultas_consignatario', F: MSG_F, lista: () => state.consultasConsignatario, demo: id => /^msg_demo_/.test(id),
+    t: 'consultas_consignatario', F: MSG_F, cols: MSG_COLS,
+    lista: () => state.consultasConsignatario, demo: id => /^msg_demo_/.test(id),
     set: v => { state.consultasConsignatario = v.sort((a, b) => (Number(a.timestamp) || 0) - (Number(b.timestamp) || 0)); },
-    fromRow: normalizarMensajeDesdeDb, canon: m => normalizarMensajeDesdeDb(msgToRow(m)), toRow: msgToRow, or: MSG_OR
+    fromRow: normalizarMensajeDesdeDb, canon: m => normalizarMensajeDesdeDb(msgToRow(m)), toRow: msgToRow, or: MSG_OR,
+    extraFilter: q => q.is('deleted_at', null)
   }
 };
 
-async function pg(q) { const r = await q; if (r.error) throw r.error; return r.data || []; }
+function _esErrorColumnaOpcional(e) {
+  return Boolean(e && (e.code === 'PGRST204' || e.code === '42703' || /Could not find the '.*' column|column .* does not exist/i.test(String(e.message || ''))));
+}
+
+async function pg(q) { _syncStats.restCalls++; const r = await q; if (r.error) throw r.error; return r.data || []; }
 async function traerPag(client, t, cols, filtro) {
   let out = [], from = 0;
   for (;;) {
@@ -7227,35 +7423,49 @@ async function traerPag(client, t, cols, filtro) {
 }
 const _chunks = (arr, n) => { const o = []; for (let i = 0; i < arr.length; i += n) o.push(arr.slice(i, i + n)); return o; };
 
-/* ---------- Sincronización de una tabla (guias / mensajes) ---------- */
+/* ---------- Sincronización incremental de tabla (guias / mensajes) ---------- */
 async function syncTabla(client, cfg, completo) {
-  const M = metaT(cfg.t), base = M.base, F = cfg.F;
+  const M = metaT(cfg.t), base = M.base;
   const loc = new Map((cfg.lista() || []).filter(x => x && x.id).map(x => [String(x.id), x]));
+  const F0 = cfg.F;
   const sucios = new Set();
-  loc.forEach((l, id) => { if (cfg.demo(id)) return; const b = base[id]; if (!b || !_eq(_proj(cfg.canon(l), F), b)) sucios.add(id); });
+  loc.forEach((l, id) => { if (cfg.demo(id)) return; const b = base[id]; if (!b || !_eq(_proj(cfg.canon(l), F0), b)) sucios.add(id); });
   Object.keys(base).forEach(id => { if (!loc.has(id)) sucios.add(id); });
 
-  // Cambios remotos desde la última lectura (con solape de seguridad)
+  // Cambios remotos desde la última lectura (con columnas explícitas y solape acotado de 5 s)
   const nube = new Map();
   let maxMs = M.since ? Date.parse(M.since) : 0;
   const desde = M.since ? new Date(Math.max(0, Date.parse(M.since) - SYNC_OVERLAP_MS)).toISOString() : '';
-  const inc = await traerPag(client, cfg.t, '*', q => (desde && !completo ? q.gt('updated_at', desde) : (desde ? q.gt('updated_at', desde) : q)));
+
+  const buildFilter = q => {
+    let q2 = cfg.extraFilter ? cfg.extraFilter(q) : q;
+    return desde ? q2.gt('updated_at', desde) : q2;
+  };
+  let inc;
+  try {
+    inc = await traerPag(client, cfg.t, cfg.cols, buildFilter);
+  } catch (e) {
+    if (!cfg.optCols || !_esErrorColumnaOpcional(e)) throw e;
+    cfg.faltanCols = true;
+    inc = await traerPag(client, cfg.t, cfg.cols, buildFilter);
+  }
   inc.forEach(r => { nube.set(String(r.id), r); const ms = Date.parse(r.updated_at || ''); if (ms > maxMs) maxMs = ms; });
 
-  // Registros propios pendientes: se consultan por id para fusionar contra el estado real de la nube
+  // Registros propios pendientes: se consultan solo por id con columnas explícitas
   const consultados = new Set();
   for (const ch of _chunks([...sucios].filter(id => !nube.has(id)), 100)) {
-    const rows = await pg(client.from(cfg.t).select('*').in('id', ch));
+    const rows = await pg(client.from(cfg.t).select(cfg.cols).in('id', ch));
     rows.forEach(r => nube.set(String(r.id), r)); ch.forEach(id => consultados.add(id));
   }
-  // Reconciliación completa de ids (detecta borrados hechos desde otros dispositivos)
+  // Reconciliación completa de IDs (solo en inicio, reconexión larga o cada 30 min)
   let idsNube = null;
   if (completo) {
-    idsNube = new Set((await traerPag(client, cfg.t, 'id')).map(r => String(r.id)));
+    idsNube = new Set((await traerPag(client, cfg.t, 'id', cfg.extraFilter)).map(r => String(r.id)));
     if (idsNube.size === 0 && Object.keys(base).length > 0) throw new Error(`La nube devolvió 0 registros en ${cfg.t} (¿RLS o tabla vaciada?). No se borra nada local.`);
   }
   const ausente = id => !nube.has(id) && (consultados.has(id) || (idsNube && !idsNube.has(id)));
 
+  const F = cfg.F;
   const salida = new Map(loc), push = [], dels = [], nuevos = [];
   let cambioLocal = false;
   const ids = new Set([...loc.keys(), ...nube.keys(), ...Object.keys(base)]);
@@ -7272,11 +7482,11 @@ async function syncTabla(client, cfg, completo) {
     } else if (l && !c) {
       if (!b) { push.push({ id, row: cfg.toRow(l), val: lp }); }
       else if (ausente(id)) {
-        if (_eq(lp, b)) { salida.delete(id); delete base[id]; cambioLocal = true; }   // lo borraron en otro dispositivo
-        else push.push({ id, row: cfg.toRow(l), val: lp });                           // lo modifiqué yo: se conserva
+        if (_eq(lp, b)) { salida.delete(id); delete base[id]; cambioLocal = true; }
+        else push.push({ id, row: cfg.toRow(l), val: lp });
       }
     } else if (!l && c) {
-      if (b && _eq(cp, b)) dels.push(id);                                               // lo borré yo: se borra en la nube
+      if (b && _eq(cp, b)) dels.push(id);
       else { const res = { ...c, id }; salida.set(id, res); base[id] = cp; cambioLocal = true; nuevos.push(res); if (cfg.post) cfg.post(res); }
     } else if (!l && !c && b && ausente(id)) delete base[id];
   });
@@ -7285,8 +7495,8 @@ async function syncTabla(client, cfg, completo) {
     let filas = ch.map(x => x.row);
     try { await pg(client.from(cfg.t).upsert(filas, { onConflict: 'id' })); }
     catch (e) {
-      if (!cfg.optCols || !(e.code === 'PGRST204' || /Could not find the '.*' column/i.test(String(e.message || '')))) throw e;
-      cfg.faltanCols = true;   // el SQL nuevo aún no se ejecutó: se sube sin las columnas de tiempos
+      if (!cfg.optCols || !_esErrorColumnaOpcional(e)) throw e;
+      cfg.faltanCols = true;
       filas = filas.map(r => { const c2 = { ...r }; cfg.optCols.forEach(k => delete c2[k]); return c2; });
       await pg(client.from(cfg.t).upsert(filas, { onConflict: 'id' }));
     }
@@ -7301,7 +7511,7 @@ async function syncTabla(client, cfg, completo) {
   return { cambioLocal, nuevos, subidos: push.length + dels.length };
 }
 
-/* ---------- Sincronización de configuración compartida (app_state) ---------- */
+/* ---------- Sincronización en 2 fases de app_state (ahorra ~95% de Egress JSONB) ---------- */
 const SLICES = {
   consignatarios: { k: 'obj', g: () => state.consignatarios, s: v => { state.consignatarios = v; } },
   consignatarioUsers: { k: 'obj', g: () => state.consignatarioUsers, s: v => { state.consignatarioUsers = v; } },
@@ -7310,7 +7520,9 @@ const SLICES = {
   sectors: { k: 'obj', g: () => state.sectors, s: v => { state.sectors = v; } },
   credencialesPool: { k: 'arr', id: x => x.codigo, g: () => state.credencialesPool, s: v => { state.credencialesPool = v; } },
   libroComentarios: { k: 'arr', id: x => x.id, g: () => state.libroComentarios, s: v => { state.libroComentarios = v.sort((a, b) => (Number(b.timestamp) || 0) - (Number(a.timestamp) || 0)); } },
-  turnoSeq: { k: 'num', g: () => ({ v: Number(state.turnoSeq) || 0 }), s: m => { state.turnoSeq = m.v; } }
+  turnoSeq: { k: 'num', g: () => ({ v: Number(state.turnoSeq) || 0 }), s: m => { state.turnoSeq = m.v; } },
+  globalConfig: { k: 'obj', g: () => state.globalConfig || { idlePauseMin: 15 }, s: v => { state.globalConfig = v || { idlePauseMin: 15 }; if (typeof reiniciarTimerInactividad === 'function') reiniciarTimerInactividad(); } },
+  prefijosPQ: { k: 'obj', g: () => asegurarPrefijosPQ(), s: v => { state.prefijosPQ = { ...DEFAULT_PREFIJOS_PQ, ...(v || {}) }; } }
 };
 function fm(l, b, c) {
   if (!(l && c && typeof l === 'object' && typeof c === 'object' && !Array.isArray(l))) return c;
@@ -7323,8 +7535,8 @@ function merge3map(L, B, C) {
   new Set([...Object.keys(L), ...Object.keys(B), ...Object.keys(C)]).forEach(k => {
     const hl = k in L, hb = k in B, hc = k in C, l = L[k], b = B[k], c = C[k];
     if (hl && hc) m[k] = _eq(l, b) ? c : (_eq(c, b) ? l : fm(l, b, c));
-    else if (hl) { if (!(hb && _eq(l, b))) m[k] = l; }       // ausente en nube: se conserva salvo que yo no lo haya tocado y lo hayan borrado
-    else if (hc) { if (!(hb && _eq(c, b))) m[k] = c; }       // ausente local: se trae salvo que yo lo haya borrado
+    else if (hl) { if (!(hb && _eq(l, b))) m[k] = l; }
+    else if (hc) { if (!(hb && _eq(c, b))) m[k] = c; }
   });
   return m;
 }
@@ -7332,11 +7544,37 @@ const _toMap = (d, v) => d.k === 'arr' ? Object.fromEntries((v || []).filter(Boo
 const _fromMap = (d, m) => d.k === 'arr' ? Object.values(m) : m;
 
 async function syncSlices(client) {
-  const rows = await pg(client.from('app_state').select('key,value,rev'));
-  const R = new Map(rows.map(r => [r.key, r]));
   const MS = _meta.slices || (_meta.slices = {});
+  // Fase 1: consulta liviana SOLO de (key, rev) -> ~300 bytes en lugar de ~300 KB
+  const metaRows = await pg(client.from('app_state').select('key,rev'));
+  const remoteRevs = new Map(metaRows.map(r => [r.key, r.rev]));
+
+  const keysToFetch = [];
+  const dirtyLocal = new Set();
+  for (const [name, d] of Object.entries(SLICES)) {
+    const b = MS[name];
+    const l = _toMap(d, d.g());
+    const hasRemote = remoteRevs.has(name);
+    const revChanged = hasRemote && (!b || b.rev !== remoteRevs.get(name));
+    const isDirty = !b || !_eq(l, b.val);
+    if (isDirty) dirtyLocal.add(name);
+    if (revChanged || (hasRemote && isDirty)) keysToFetch.push(name);
+    else if (!hasRemote && !isDirty) _syncStats.sliceSkips++;
+    else if (hasRemote && !revChanged && !isDirty) _syncStats.sliceSkips++;
+  }
+
+  if (!keysToFetch.length && !dirtyLocal.size) return false;
+
+  // Fase 2: descargar `value` JSONB SOLO para las claves que realmente cambiaron
+  const R = new Map();
+  if (keysToFetch.length) {
+    const valRows = await pg(client.from('app_state').select('key,value,rev').in('key', keysToFetch));
+    valRows.forEach(r => R.set(r.key, r));
+  }
+
   let cambio = false;
   for (const [name, d] of Object.entries(SLICES)) {
+    if (!R.has(name) && !dirtyLocal.has(name)) continue;
     for (let intento = 0; intento < 3; intento++) {
       const r = R.get(name), b = MS[name];
       const l = _toMap(d, d.g()), c = r ? r.value : null;
@@ -7348,14 +7586,16 @@ async function syncSlices(client) {
       if (!_eq(m, c)) {
         if (r) {
           const res = await client.from('app_state').update({ value: m }).eq('key', name).eq('rev', r.rev).select('rev');
+          _syncStats.restCalls++;
           if (res.error) throw res.error;
           if (!res.data || !res.data.length) ok = false; else rev = res.data[0].rev;
         } else {
           const res = await client.from('app_state').insert({ key: name, value: m }).select('rev');
+          _syncStats.restCalls++;
           if (res.error) { if (res.error.code === '23505') ok = false; else throw res.error; } else rev = res.data[0].rev;
         }
       }
-      if (!ok) {   // otro dispositivo escribió en el medio: se relee y se fusiona de nuevo
+      if (!ok) {
         const f = await pg(client.from('app_state').select('key,value,rev').eq('key', name));
         if (f[0]) R.set(name, f[0]); else R.delete(name);
         continue;
@@ -7368,7 +7608,96 @@ async function syncSlices(client) {
   return cambio;
 }
 
-/* ---------- Orquestador ---------- */
+/* ---------- Aplicación de deltas Realtime en memoria (0 consultas REST) ---------- */
+function programarRenderRealtime() {
+  clearTimeout(_rtRenderTimer);
+  _rtRenderTimer = setTimeout(() => {
+    __saveStateBase();
+    guardarMeta();
+    renderSeguro();
+    renderChatConsignatarioSiAbierto();
+    _lastSig = firmaDatos();
+    _lastSyncOk = Date.now();
+    setSync('ok');
+  }, 300);
+}
+
+function aplicarDeltaTablaRealtime(cfg, payload) {
+  const ev = payload.eventType;
+  const M = metaT(cfg.t), base = M.base, F = cfg.F;
+  const lista = cfg.lista() || [];
+
+  if (ev === 'DELETE') {
+    const id = String(payload.old?.id || '');
+    if (!id || cfg.demo(id)) return;
+    const idx = lista.findIndex(x => x && String(x.id) === id);
+    if (idx === -1) { delete base[id]; return; }
+    const b = base[id], lp = _proj(cfg.canon(lista[idx]), F);
+    if (b && !_eq(lp, b)) { programarSync(800, 'rt-conflict'); return; } // modificación local pendiente
+    lista.splice(idx, 1);
+    delete base[id];
+    cfg.set(lista);
+    _syncStats.rtDeltas++;
+    programarRenderRealtime();
+    return;
+  }
+
+  if (!payload.new || !payload.new.id) { programarSync(800, 'rt-fallback'); return; }
+  const c = cfg.fromRow(payload.new);
+  if (!c || cfg.demo(c.id)) return;
+  const id = c.id, cp = _proj(c, F);
+  const idx = lista.findIndex(x => x && String(x.id) === id);
+  const l = idx >= 0 ? lista[idx] : null;
+  const b = base[id];
+  const lp = l ? _proj(cfg.canon(l), F) : null;
+
+  // Ignorar eco de nuestra propia escritura
+  if (l && _eq(lp, cp)) {
+    base[id] = cp;
+    if (payload.new.updated_at && (!M.since || payload.new.updated_at > M.since)) M.since = payload.new.updated_at;
+    return;
+  }
+  // Si hay edición local pendiente sobre la misma fila, usar el motor de fusión 3 vías
+  if (l && b && !_eq(lp, b)) { programarSync(800, 'rt-conflict'); return; }
+
+  const res = l ? { ...l, ...cp, id } : { ...c, id };
+  if (cfg.or && l) cfg.or.forEach(f => { if (l[f] || c[f]) res[f] = true; });
+  if (idx >= 0) lista[idx] = res; else lista.push(res);
+  cfg.set(lista);
+  if (cfg.post) cfg.post(res);
+  base[id] = cp;
+  if (payload.new.updated_at && (!M.since || payload.new.updated_at > M.since)) M.since = payload.new.updated_at;
+  _syncStats.rtDeltas++;
+
+  if (cfg === TABLAS.msgs && !l && typeof notificarMensajeNuevoAdmin === 'function' && hasValidAdminSession()) {
+    if (res.remitenteTipo === 'CONSIGNATARIO' && !res.leidoPorAdmin && Date.now() - (res.timestamp || 0) < 5 * 60000) {
+      notificarMensajeNuevoAdmin(res);
+    }
+  }
+  programarRenderRealtime();
+}
+
+function aplicarDeltaSliceRealtime(payload) {
+  const row = payload.new;
+  if (!row || !row.key || !SLICES[row.key]) return;
+  const name = row.key, d = SLICES[name];
+  const MS = _meta.slices || (_meta.slices = {});
+  const b = MS[name];
+  // Eco propio: misma rev
+  if (b && row.rev !== undefined && b.rev === row.rev) return;
+  if (row.value === undefined) { programarSync(800, 'rt-slice'); return; }
+  const l = _toMap(d, d.g());
+  // Si el slice tiene cambios locales sin subir, delegar al merge optimista
+  if (b && !_eq(l, b.val)) { programarSync(800, 'rt-slice-conflict'); return; }
+  const c = row.value;
+  const m = d.k === 'num' ? { v: Math.max(l.v, Number(c.v) || 0) } : c;
+  if (!_eq(m, l)) d.s(_fromMap(d, m));
+  MS[name] = { rev: row.rev ?? (b ? b.rev : 0), val: m };
+  _syncStats.rtDeltas++;
+  programarRenderRealtime();
+}
+
+/* ---------- Orquestador + Polling adaptativo + Backoff exponencial ---------- */
 function msgErr(e) {
   const m = String((e && (e.message || e)) || ''), c = e && e.code;
   if (/Failed to fetch|NetworkError|Load failed/i.test(m)) return { off: true, txt: 'Sin conexión con Supabase' };
@@ -7388,8 +7717,20 @@ function programarSync(ms, origen) {
     sincronizar(origen || 'auto');
   }, ms);
 }
+function programarProximoPoll() {
+  clearTimeout(_pollTimer);
+  if (document.hidden || !navigator.onLine || _idlePaused) return;
+  let delay = _realtimeSubscribed ? SYNC_POLL_RT_MS : SYNC_POLL_FALLBACK_MS;
+  if (_syncErrCount > 0) {
+    delay = Math.min(SYNC_BACKOFF_MAX_MS, 30000 * Math.pow(2, Math.min(_syncErrCount - 1, 4)));
+  }
+  _pollTimer = setTimeout(() => {
+    if (!document.hidden && navigator.onLine) sincronizar('poll');
+  }, delay);
+}
+
 let _renderPend = false, _renderDesde = 0;
-function renderSeguro() {   // no re-dibuja mientras la persona está escribiendo (hasta 20 s)
+function renderSeguro() {
   const a = document.activeElement;
   const escribiendo = a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && !['checkbox', 'radio', 'button', 'file', 'submit'].includes(a.type);
   if (escribiendo && (!_renderDesde || Date.now() - _renderDesde < 20000)) {
@@ -7399,15 +7740,24 @@ function renderSeguro() {   // no re-dibuja mientras la persona está escribiend
   }
   _renderDesde = 0; renderAll();
 }
+
 async function sincronizar(origen, opts) {
+  if (_idlePaused && origen !== 'reanudar' && origen !== 'manual' && origen !== 'config') return;
   const client = getSupabaseClient();
   if (!client) { setSync('local', 'Falta la clave pública de Supabase. Clic para configurarla.'); return; }
   if (!navigator.onLine) { setSync('offline'); return; }
   if (_syncBusy) { _syncAgain = true; return; }
   _syncBusy = true; setSync('sync');
-  const completo = Boolean(opts && opts.full) || (Date.now() - _lastFull > SYNC_FULL_MS);
+  const completo = Boolean(opts && opts.full) || (_lastFull > 0 && Date.now() - _lastFull > SYNC_FULL_MS);
   const errores = []; let hubo = false, nuevosMsgs = [];
-  const paso = async fn => { try { return await fn(); } catch (e) { console.warn('[Supabase]', e); errores.push(msgErr(e)); return null; } };
+  const paso = async fn => {
+    try { return await fn(); }
+    catch (e) {
+      if (_syncErrCount === 0) console.warn('[Supabase]', e.message || e);
+      errores.push(msgErr(e));
+      return null;
+    }
+  };
   try {
     const rg = await paso(() => syncTabla(client, TABLAS.guias, completo));
     const rm = await paso(() => syncTabla(client, TABLAS.msgs, completo));
@@ -7422,22 +7772,28 @@ async function sincronizar(origen, opts) {
       nuevosMsgs.filter(m => m.remitenteTipo === 'CONSIGNATARIO' && !m.leidoPorAdmin && Date.now() - (m.timestamp || 0) < 5 * 60000).forEach(notificarMensajeNuevoAdmin);
     }
     _lastSig = firmaDatos();
-    if (errores.length) setSync(errores[0].off ? 'offline' : 'error', errores[0].txt);
-    else { _lastSyncOk = Date.now(); setSync('ok', TABLAS.guias.faltanCols ? 'Aviso: ejecutá el SQL actualizado (sección 8) para compartir los tiempos de traslado entre equipos.' : ''); }
+    if (errores.length) {
+      _syncErrCount++;
+      setSync(errores[0].off ? 'offline' : 'error', errores[0].txt);
+    } else {
+      _syncErrCount = 0;
+      _lastSyncOk = Date.now();
+      setSync('ok', TABLAS.guias.faltanCols ? 'Aviso: ejecutá el SQL actualizado (sección 8) para compartir los tiempos de traslado entre equipos.' : '');
+    }
   } finally {
     _syncBusy = false;
+    programarProximoPoll();
     if (_syncAgain) { _syncAgain = false; programarSync(500, 'pendiente'); }
   }
 }
 
-/* Compatibilidad con los puntos de llamada existentes: ahora disparan el motor de fusión */
-function guardarGuiaEnSupabase() { programarSync(250, 'accion'); return Promise.resolve(true); }
-function eliminarGuiaEnSupabase() { programarSync(250, 'accion'); return Promise.resolve(true); }
-function guardarMensajeEnSupabase() { programarSync(250, 'accion'); return Promise.resolve(true); }
+/* Compatibilidad con los puntos de llamada existentes */
+function guardarGuiaEnSupabase() { programarSync(350, 'accion'); return Promise.resolve(true); }
+function eliminarGuiaEnSupabase() { programarSync(350, 'accion'); return Promise.resolve(true); }
+function guardarMensajeEnSupabase() { programarSync(350, 'accion'); return Promise.resolve(true); }
 async function ocultarMensajesEnSupabase(ids, rol) { return persistirOcultadoMensajesSupabase(ids, rol); }
 
-/* Cualquier saveState() (desde cualquier flujo) agenda una sincronización; así no depende de cada punto de llamada */
-/* Hitos de tiempo: se registran al detectar el cambio (pase a Fase 2 / toma o suelta del servicio) */
+/* Hitos de tiempo */
 const _hitoPrev = {};
 function stampHitos() {
   const now = Date.now();
@@ -7455,7 +7811,6 @@ function stampHitos() {
 stampHitos();
 const __saveStateBase = saveState;
 saveState = function () { stampHitos(); const r = __saveStateBase.apply(this, arguments); programarSync(1500, 'cambio'); return r; };
-/* Evita turnos repetidos: antes de numerar, se alinea el contador con los turnos ya existentes (propios y de otros equipos) */
 const __nextTurnoBase = nextTurno;
 nextTurno = function () {
   let mx = Number(state.turnoSeq) || 0;
@@ -7468,12 +7823,21 @@ function iniciarRealtimeSupabase() {
   if (!client || _supabaseRealtimeChannel) return;
   try {
     const ch = client.channel('tca-couriers-realtime');
-    ['guias', 'consultas_consignatario', 'app_state'].forEach(t =>
-      ch.on('postgres_changes', { event: '*', schema: 'public', table: t }, () => programarSync(400, 'realtime')));
+    ch.on('postgres_changes', { event: '*', schema: 'public', table: 'guias' }, p => aplicarDeltaTablaRealtime(TABLAS.guias, p));
+    ch.on('postgres_changes', { event: '*', schema: 'public', table: 'consultas_consignatario' }, p => aplicarDeltaTablaRealtime(TABLAS.msgs, p));
+    ch.on('postgres_changes', { event: '*', schema: 'public', table: 'app_state' }, p => aplicarDeltaSliceRealtime(p));
     _supabaseRealtimeChannel = ch.subscribe(st => {
-      if (st === 'CHANNEL_ERROR' || st === 'TIMED_OUT') console.warn('[Supabase] Realtime:', st, '(el polling de respaldo sigue activo)');
+      const prevRt = _realtimeSubscribed;
+      _realtimeSubscribed = (st === 'SUBSCRIBED');
+      if (st === 'SUBSCRIBED' && !prevRt) {
+        if (_syncEstado === 'ok') setSync('ok');
+        programarProximoPoll();
+      } else if (st === 'CHANNEL_ERROR' || st === 'TIMED_OUT' || st === 'CLOSED') {
+        if (prevRt) console.warn('[Supabase] Realtime:', st, '(respaldo activo cada 60s)');
+        programarProximoPoll();
+      }
     });
-  } catch (err) { console.warn('[Supabase] Error al suscribir Realtime:', err); }
+  } catch (err) { console.warn('[Supabase] Error al suscribir Realtime:', err.message || err); }
 }
 
 /* ---------- Panel de configuración / diagnóstico ---------- */
@@ -7484,8 +7848,8 @@ function abrirPanelSync() {
   const w = document.createElement('div'); w.id = 'syncPanel';
   w.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;';
   w.innerHTML = `<div style="background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:12px;max-width:520px;width:100%;padding:18px;font-size:14px;max-height:90vh;overflow:auto;">
-    <h3 style="margin:0 0 8px;">Sincronización Supabase</h3>
-    <div style="margin-bottom:10px;">Estado: <b style="color:${u[2]}">${u[0]} ${u[1]}</b>${_lastSyncOk ? '<br>Último sync: ' + new Date(_lastSyncOk).toLocaleString('es-AR') : ''}${_syncDet ? '<br><span style="color:#fca5a5">' + String(_syncDet).replace(/</g, '&lt;') + '</span>' : ''}</div>
+    <h3 style="margin:0 0 8px;">Sincronización Supabase (Bajo Egress v3)</h3>
+    <div style="margin-bottom:10px;">Estado: <b style="color:${u[2]}">${u[0]} ${u[1]}</b> · Realtime: <b>${_realtimeSubscribed ? 'Activo (deltas)' : 'Respaldo 60s'}</b>${_lastSyncOk ? '<br>Último sync: ' + new Date(_lastSyncOk).toLocaleString('es-AR') : ''}<br><span style="font-size:12px;color:var(--text-muted)">Sesión actual: ${_syncStats.restCalls} consultas REST · ${_syncStats.rtDeltas} deltas Realtime · ${_syncStats.sliceSkips} descargas app_state evitadas</span>${_syncDet ? '<br><span style="color:#fca5a5">' + String(_syncDet).replace(/</g, '&lt;') + '</span>' : ''}</div>
     <label>URL del proyecto</label><input id="syncUrl" style="width:100%;margin:4px 0 8px;padding:8px;box-sizing:border-box" value="${cfg.url}">
     <label>Clave pública (anon / publishable)</label><input id="syncKey" type="password" style="width:100%;margin:4px 0 8px;padding:8px;box-sizing:border-box" value="${cfg.anonKey}" placeholder="eyJ... o sb_publishable_...">
     <div style="font-size:12px;color:var(--text-muted);margin-bottom:10px;">Se guarda solo en este equipo. Para que todos los dispositivos la tengan sin configurar, pegala en la constante <code>DEFAULT_SUPABASE_ANON_KEY</code> del index. Nunca uses la service_role/secret key. ${SYNC_SQL_HINT}</div>
@@ -7504,16 +7868,490 @@ function abrirPanelSync() {
   };
 }
 
-/* ---------- Arranque ---------- */
-window.addEventListener('online', () => sincronizar('online', { full: true }));
-window.addEventListener('offline', () => setSync('offline'));
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sincronizar('foco', { full: true }); });
-setInterval(() => { if (document.visibilityState === 'visible') sincronizar('poll'); }, SYNC_POLL_MS);
+/* ---------- Modo Pausa por Inactividad (para todos los usuarios · 0 KB Egress en pausa) ---------- */
+function getIdlePauseMin() {
+  const v = Number(state.globalConfig?.idlePauseMin);
+  return Number.isFinite(v) && v >= 0 ? v : 15;
+}
+function getIdlePauseMs() {
+  const m = getIdlePauseMin();
+  return m > 0 ? m * 60 * 1000 : 0;
+}
+let _idlePaused = false, _idleTimer = null, _idleLastAct = 0, _pausedAt = 0;
+
+function mostrarBannerPausa(mostrar) {
+  let b = document.getElementById('idlePauseBanner');
+  if (!mostrar) { if (b) b.remove(); return; }
+  if (b) return;
+  b = document.createElement('div');
+  b.id = 'idlePauseBanner';
+  b.style.cssText = 'position:sticky;top:8px;z-index:9999;margin:0 auto 10px;max-width:1400px;background:var(--surface);color:var(--text);border:2px solid var(--amber);border-radius:10px;padding:10px 14px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;box-shadow:0 6px 20px rgba(0,0,0,0.28);';
+  b.innerHTML = `<span style="font-size:var(--fs-sub);">⏸️ <b>Conexión en pausa por inactividad</b> (0 consumo de datos en Supabase). Tu sesión sigue abierta.</span>
+    <button type="button" class="btn btn-lime btn-sm" id="btnReanudarPausa">▶️ Reanudar conexión</button>`;
+  const shell = document.querySelector('.app-shell');
+  if (shell) shell.prepend(b); else document.body.prepend(b);
+  document.getElementById('btnReanudarPausa').onclick = () => reanudarPorActividad();
+}
+
+function pausarPorInactividad() {
+  if (_idlePaused) return;
+  _idlePaused = true;
+  _pausedAt = Date.now();
+  clearTimeout(_pollTimer);
+  clearTimeout(_syncTimer);
+  clearTimeout(_rtRenderTimer);
+  try {
+    if (_supabaseClient && _supabaseRealtimeChannel) {
+      _supabaseClient.removeChannel(_supabaseRealtimeChannel);
+    }
+  } catch (_) {}
+  _supabaseRealtimeChannel = null;
+  _realtimeSubscribed = false;
+  setSync('paused', 'Sin consumo de datos por inactividad. Tocá "Reanudar conexión" para volver a sincronizar.');
+  mostrarBannerPausa(true);
+}
+
+function reanudarPorActividad() {
+  if (!_idlePaused) { reiniciarTimerInactividad(); return; }
+  _idlePaused = false;
+  const pausaMs = _pausedAt ? (Date.now() - _pausedAt) : 0;
+  _pausedAt = 0;
+  mostrarBannerPausa(false);
+  iniciarRealtimeSupabase();
+  // Sync incremental al volver (full solo si estuvo pausado > 30 min)
+  sincronizar('reanudar', { full: pausaMs >= SYNC_FULL_MS });
+  reiniciarTimerInactividad();
+}
+
+function reiniciarTimerInactividad() {
+  clearTimeout(_idleTimer);
+  const ms = getIdlePauseMs();
+  if (ms > 0) _idleTimer = setTimeout(pausarPorInactividad, ms);
+}
+
+['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll'].forEach(ev => {
+  window.addEventListener(ev, () => {
+    const now = Date.now();
+    if (_idlePaused) {
+      // Reanudar automáticamente ante clic o tecla (con 1 s de margen tras pausar)
+      if ((ev === 'mousedown' || ev === 'keydown' || ev === 'touchstart') && now - _pausedAt > 1000) {
+        reanudarPorActividad();
+      }
+      return;
+    }
+    if (now - _idleLastAct < 10000) return; // throttle cada 10 s
+    _idleLastAct = now;
+    reiniciarTimerInactividad();
+  }, { passive: true });
+});
+
+/* ---------- Arranque y listeners con control de visibilidad ---------- */
+window.addEventListener('online', () => {
+  _syncErrCount = 0;
+  if (!_idlePaused) sincronizar('online', { full: true });
+});
+window.addEventListener('offline', () => {
+  clearTimeout(_pollTimer);
+  setSync('offline');
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    _hiddenSince = Date.now();
+    clearTimeout(_pollTimer);
+  } else {
+    if (_idlePaused) return;
+    const ocultoMs = _hiddenSince ? (Date.now() - _hiddenSince) : 0;
+    _hiddenSince = 0;
+    const idleMs = getIdlePauseMs();
+    if (idleMs > 0 && ocultoMs >= idleMs) {
+      pausarPorInactividad();
+      return;
+    }
+    if (!_realtimeSubscribed || ocultoMs >= SYNC_VIS_MIN_HIDDEN_MS) {
+      sincronizar('foco', { full: ocultoMs >= SYNC_VIS_FULL_HIDDEN_MS });
+    } else {
+      programarProximoPoll();
+    }
+    reiniciarTimerInactividad();
+  }
+});
 
 renderAll();
 setSync(getSupabaseClient() ? 'sync' : 'local', getSupabaseClient() ? '' : 'Falta la clave pública de Supabase. Clic para configurarla.');
 sincronizar('inicio', { full: true });
 iniciarRealtimeSupabase();
+reiniciarTimerInactividad();
+
+/* ===================================================================== */
+/* CONFIGURACIÓN GLOBAL (EXCLUSIVO PROGRAMADOR)                          */
+/* ===================================================================== */
+function abrirModalConfigGlobal() {
+  if (!isProgrammerSession()) {
+    alert('⛔ Solo Oscar Alfredo Benítez (PROGRAMADOR) puede acceder a Configuración Global.');
+    return;
+  }
+  const prev = document.getElementById('modalConfigGlobal');
+  if (prev) prev.remove();
+  const minActual = getIdlePauseMin();
+  const totalChats = (state.consultasConsignatario || []).length;
+  const totalGuias = (state.guias || []).length;
+  const totalMovs = (state.movBox || []).length;
+
+  const w = document.createElement('div');
+  w.id = 'modalConfigGlobal';
+  w.className = 'modal-backdrop';
+  w.innerHTML = `<div class="modal-card" style="max-width:600px;">
+    <div class="section-header">
+      <h2>⚙️ Configuración Global (Solo Programador)</h2>
+      <button type="button" class="btn btn-ghost" onclick="document.getElementById('modalConfigGlobal').remove()">✕</button>
+    </div>
+
+    <div class="card-sub" style="margin-top:0;">
+      <strong style="color:var(--lime-bright); font-size:var(--fs-h3);">1. Tiempo de espera por inactividad (Modo Pausa)</strong>
+      <p style="font-size:var(--fs-sub); color:var(--text-muted); margin:4px 0 10px;">
+        Ajustá cuántos minutos sin actividad pasan antes de pausar la conexión a Supabase para todos los usuarios (0 = desactivar pausa).
+      </p>
+      <div class="flex-row" style="align-items:flex-end;">
+        <div style="flex:1; min-width:160px;">
+          <label for="cfgGlobalIdleMin">Minutos de inactividad</label>
+          <input type="number" id="cfgGlobalIdleMin" min="0" max="240" value="${minActual}" />
+        </div>
+        <button type="button" class="btn btn-lime btn-sm" onclick="guardarTiempoInactividadGlobal()">💾 Guardar tiempo</button>
+      </div>
+    </div>
+
+    <div class="card-sub" style="border-color:rgba(239,68,68,0.4);">
+      <strong style="color:#fca5a5; font-size:var(--fs-h3);">Zona de Reseteo (se ofrece Backup previo antes de borrar)</strong>
+      <p style="font-size:var(--fs-sub); color:var(--text-muted); margin:4px 0 12px;">
+        Antes de ejecutar cualquiera de los pasos 2, 3 o 4, el sistema te preguntará si querés descargar un <b>Backup JSON completo</b> para conservar todo el historial y poder recargarlo cuando quieras.
+      </p>
+      <div style="display:grid; gap:10px;">
+        <div class="flex-row" style="justify-content:space-between; align-items:center; padding:8px 10px; background:var(--surface); border:1px solid var(--border); border-radius:8px;">
+          <div>
+            <b>2. Resetear todos los Chats</b>
+            <div style="font-size:var(--fs-label); color:var(--text-muted);">Borra todos los mensajes (${totalChats}) y deja el chat listo para arrancar de cero.</div>
+          </div>
+          <button type="button" class="btn btn-danger btn-sm" onclick="resetearChatsGlobal()">🧹 Resetear Chats</button>
+        </div>
+
+        <div class="flex-row" style="justify-content:space-between; align-items:center; padding:8px 10px; background:var(--surface); border:1px solid var(--border); border-radius:8px;">
+          <div>
+            <b>3. Resetear Fases y Guías de Consignatarios</b>
+            <div style="font-size:var(--fs-label); color:var(--text-muted);">Limpia todas las guías/fases (${totalGuias}) y reinicia el turnero a T-001.</div>
+          </div>
+          <button type="button" class="btn btn-danger btn-sm" onclick="resetearGuiasFasesGlobal()">🗑️ Resetear Guías</button>
+        </div>
+
+        <div class="flex-row" style="justify-content:space-between; align-items:center; padding:8px 10px; background:var(--surface); border:1px solid var(--border); border-radius:8px;">
+          <div>
+            <b>4. Resetear todos los Movimientos Internos</b>
+            <div style="font-size:var(--fs-label); color:var(--text-muted);">Limpia el historial de movimientos en boxes (${totalMovs}) y reinicia tiempos de traslado.</div>
+          </div>
+          <button type="button" class="btn btn-danger btn-sm" onclick="resetearMovimientosInternosGlobal()">🔄 Resetear Movimientos</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="flex-row" style="margin-top:14px; justify-content:flex-end;">
+      <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('modalConfigGlobal').remove()">Cerrar</button>
+    </div>
+  </div>`;
+  document.body.appendChild(w);
+  w.addEventListener('click', e => { if (e.target === w) w.remove(); });
+}
+
+function guardarTiempoInactividadGlobal() {
+  if (!isProgrammerSession()) return;
+  const val = parseInt(document.getElementById('cfgGlobalIdleMin')?.value, 10);
+  if (isNaN(val) || val < 0 || val > 240) {
+    alert('Ingresá un valor entre 0 y 240 minutos.');
+    return;
+  }
+  state.globalConfig = { ...(state.globalConfig || {}), idlePauseMin: val };
+  saveState();
+  reiniciarTimerInactividad();
+  alert(val === 0
+    ? '✅ Modo Pausa por inactividad desactivado globalmente.'
+    : `✅ Tiempo de espera por inactividad ajustado a ${val} minuto(s) para todos los usuarios.`);
+}
+
+function preguntarBackupAntesDeReset(tituloAccion) {
+  const quiereBackup = confirm(
+    `💾 RESPALDO PREVIO RECOMENDADO\n\n` +
+    `Antes de ${tituloAccion}, ¿querés descargar ahora un Backup JSON completo con todo el historial para poder volver a cargarlo si lo necesitás?\n\n` +
+    `• Aceptar = Descargar Backup JSON y continuar\n` +
+    `• Cancelar = Continuar sin descargar backup`
+  );
+  if (quiereBackup) {
+    try { exportarEstadoJson(); } catch (e) { console.warn(e); }
+  }
+  return confirm(`⚠️ CONFIRMACIÓN FINAL\n\n¿Seguro que querés ${tituloAccion}? Esta acción se aplicará en local y en Supabase.`);
+}
+
+async function resetearChatsGlobal() {
+  if (!isProgrammerSession()) return;
+  if (!preguntarBackupAntesDeReset('resetear y dejar en cero todos los CHATS')) return;
+
+  const client = typeof getSupabaseClient === 'function' ? getSupabaseClient() : null;
+  if (client) {
+    try {
+      const { error } = await client.from('consultas_consignatario').delete().neq('id', '');
+      if (error) throw error;
+    } catch (e) {
+      alert('❌ Error al borrar chats en Supabase: ' + (e.message || e));
+      return;
+    }
+  }
+  state.consultasConsignatario = [];
+  const M = metaT('consultas_consignatario');
+  M.base = {}; M.since = '';
+  guardarMeta();
+  __saveStateBase();
+  renderAll();
+  document.getElementById('modalConfigGlobal')?.remove();
+  alert('✅ Todos los chats fueron reseteados. Listo para arrancar de cero.');
+}
+
+async function resetearGuiasFasesGlobal() {
+  if (!isProgrammerSession()) return;
+  if (!preguntarBackupAntesDeReset('resetear los registros de FASES y GUÍAS de los consignatarios (y reiniciar turnero)')) return;
+
+  const client = typeof getSupabaseClient === 'function' ? getSupabaseClient() : null;
+  if (client) {
+    try {
+      const { error } = await client.from('guias').delete().neq('id', '');
+      if (error) throw error;
+    } catch (e) {
+      alert('❌ Error al borrar guías en Supabase: ' + (e.message || e));
+      return;
+    }
+  }
+  state.guias = [];
+  state.turnoSeq = 0;
+  state.ecommersSelectedIds = [];
+  const M = metaT('guias');
+  M.base = {}; M.since = '';
+  guardarMeta();
+  saveState();
+  renderAll();
+  document.getElementById('modalConfigGlobal')?.remove();
+  alert('✅ Guías y fases de consignatarios reseteadas a cero (próximo turno: T-001).');
+}
+
+async function resetearMovimientosInternosGlobal() {
+  if (!isProgrammerSession()) return;
+  if (!preguntarBackupAntesDeReset('resetear a cero todos los MOVIMIENTOS INTERNOS')) return;
+
+  state.movBox = [];
+  (state.guias || []).forEach(g => {
+    g.tsFase2 = 0;
+    g.tsTomado = 0;
+  });
+  saveState();
+  if (typeof sincronizar === 'function') sincronizar('manual', { full: true });
+  renderAll();
+  document.getElementById('modalConfigGlobal')?.remove();
+  alert('✅ Todos los movimientos internos fueron reseteados a cero.');
+}
+
+/* ===================================================================== */
+/* TABLA DE PREFIJOS P/Q (3 PRIMEROS DÍGITOS DE GUÍA HIJA -> CONSIGNAT.) */
+/* ===================================================================== */
+const DEFAULT_PREFIJOS_PQ = {
+  Q67: { prefijo: 'Q67', consignatario: 'GRUPO OPERADOR', box: '' },
+  Q40: { prefijo: 'Q40', consignatario: 'ALL IN CARGO', box: '' },
+  Q31: { prefijo: 'Q31', consignatario: 'NC SUPPLIES', box: '' },
+  Q28: { prefijo: 'Q28', consignatario: 'BORDEBROX', box: '' },
+  Q19: { prefijo: 'Q19', consignatario: 'GML', box: '' },
+  Q18: { prefijo: 'Q18', consignatario: 'AEROLOG', box: '' },
+  Q10: { prefijo: 'Q10', consignatario: 'EBOXIE SA', box: '' },
+  Q08: { prefijo: 'Q08', consignatario: 'BEC', box: '' },
+  Q06: { prefijo: 'Q06', consignatario: 'BOMFA', box: '' },
+  Q05: { prefijo: 'Q05', consignatario: 'ARGEN POST', box: '' },
+  Q03: { prefijo: 'Q03', consignatario: 'NOW COURIER SA', box: '' },
+  Q01: { prefijo: 'Q01', consignatario: 'FRONTIER TRAVEL SA', box: '' },
+  P99: { prefijo: 'P99', consignatario: 'WALKER', box: '' },
+  P94: { prefijo: 'P94', consignatario: 'USA COURIER', box: '' },
+  P91: { prefijo: 'P91', consignatario: 'AMERICAN BOX', box: '' },
+  P88: { prefijo: 'P88', consignatario: 'SOUTHCROSS LOGISTICS', box: '' },
+  P84: { prefijo: 'P84', consignatario: 'AIR PARCEL', box: '' },
+  P83: { prefijo: 'P83', consignatario: 'JUNEC SA', box: '' },
+  P81: { prefijo: 'P81', consignatario: 'SIXTAR', box: '' },
+  P80: { prefijo: 'P80', consignatario: 'FT LOGÍSTICA EXPRESS SRL / FAST TRACK', box: '' },
+  P79: { prefijo: 'P79', consignatario: 'UNLIMITE', box: '' },
+  P78: { prefijo: 'P78', consignatario: 'SSB INTERNATIONAL SRL', box: '' },
+  P77: { prefijo: 'P77', consignatario: 'TANDEM', box: '' },
+  P74: { prefijo: 'P74', consignatario: 'HBR', box: '' },
+  P73: { prefijo: 'P73', consignatario: 'E.W.S', box: '' },
+  P72: { prefijo: 'P72', consignatario: 'FORCOM SRL', box: '' },
+  P70: { prefijo: 'P70', consignatario: 'AERO POSTAL', box: '' },
+  P66: { prefijo: 'P66', consignatario: 'BLUE MAIL', box: '' },
+  P65: { prefijo: 'P65', consignatario: 'AFL', box: '' },
+  P64: { prefijo: 'P64', consignatario: 'PAMPA', box: '' },
+  P63: { prefijo: 'P63', consignatario: 'ANAYA SAN MARTÍN', box: '' },
+  P62: { prefijo: 'P62', consignatario: 'DEL ÁGUILA', box: '' },
+  P61: { prefijo: 'P61', consignatario: 'CONSOLTRADE', box: '' },
+  P59: { prefijo: 'P59', consignatario: 'GLOBAL', box: '' },
+  P53: { prefijo: 'P53', consignatario: 'URBANO EXPRESS', box: '' },
+  P50: { prefijo: 'P50', consignatario: 'NET COURIER', box: '' },
+  P47: { prefijo: 'P47', consignatario: 'OCASA', box: '' },
+  P22: { prefijo: 'P22', consignatario: 'SPACE COURIER SRL', box: '' },
+  P20: { prefijo: 'P20', consignatario: 'TOSHIN', box: '' },
+  P09: { prefijo: 'P09', consignatario: 'RAICO NET / AIC', box: '' },
+  P06: { prefijo: 'P06', consignatario: 'TIMEX', box: '' }
+};
+
+function asegurarPrefijosPQ() {
+  if (!state.prefijosPQ || typeof state.prefijosPQ !== 'object' || Object.keys(state.prefijosPQ).length === 0) {
+    state.prefijosPQ = JSON.parse(JSON.stringify(DEFAULT_PREFIJOS_PQ));
+  }
+  return state.prefijosPQ;
+}
+asegurarPrefijosPQ();
+
+function abrirModalPrefijosPQ() {
+  if (!isProgrammerSession()) {
+    alert('⛔ Solo Oscar Alfredo Benítez (PROGRAMADOR) puede administrar los prefijos P/Q.');
+    return;
+  }
+  asegurarPrefijosPQ();
+  const prev = document.getElementById('modalPrefijosPQ');
+  if (prev) prev.remove();
+
+  const w = document.createElement('div');
+  w.id = 'modalPrefijosPQ';
+  w.className = 'modal-backdrop';
+  w.innerHTML = `<div class="modal-card" style="max-width:700px;">
+    <div class="section-header">
+      <h2>🏷️ Prefijos P/Q · Consignatarios Automáticos (Solo Programador)</h2>
+      <button type="button" class="btn btn-ghost" onclick="document.getElementById('modalPrefijosPQ').remove()">✕</button>
+    </div>
+    <p style="font-size:var(--fs-sub); color:var(--text-muted); margin:0 0 10px;">
+      Al leer un archivo Export en <b>Mapa / Volumetría → Vista Compacta / Grilla</b>, los <b>3 primeros caracteres</b> de la Guía hija (ej: <code>P84</code>, <code>P50</code>, <code>Q67</code>) asignan automáticamente el Consignatario.
+    </p>
+    <div class="card-sub" style="margin-top:0;">
+      <div class="grid-form">
+        <div>
+          <label for="pqPrefInp">Prefijo (3 caracteres, ej: P84 o Q67) *</label>
+          <input type="text" id="pqPrefInp" maxlength="6" placeholder="Ej: P84" style="text-transform:uppercase;" />
+        </div>
+        <div>
+          <label for="pqConsInp">Consignatario *</label>
+          <input type="text" id="pqConsInp" placeholder="Ej: AIR PARCEL" style="text-transform:uppercase;" />
+        </div>
+        <div>
+          <label for="pqBoxInp">Box habitual (opcional)</label>
+          <input type="text" id="pqBoxInp" list="datalistBoxes" placeholder="Ej: BOX 1" />
+        </div>
+      </div>
+      <div class="flex-row" style="margin-top:10px; justify-content:space-between;">
+        <div class="flex-row">
+          <button type="button" class="btn btn-lime btn-sm" onclick="guardarPrefijoPQ()">💾 Guardar Prefijo</button>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="limpiarFormPrefijoPQ()">Limpiar</button>
+        </div>
+        <button type="button" class="btn btn-amber btn-sm" onclick="restaurarPrefijosPQBase()">🔄 Asegurar tabla inicial P/Q</button>
+      </div>
+    </div>
+
+    <div style="margin-top:12px;">
+      <label for="pqBuscarPrefInp">Buscar prefijo o consignatario</label>
+      <input type="text" id="pqBuscarPrefInp" placeholder="Ej: P50, Q67, NET COURIER..." oninput="renderListaPrefijosPQ()" />
+    </div>
+    <div id="listaPrefijosPQ" class="guia-list" style="max-height:42vh; overflow-y:auto; margin-top:10px;"></div>
+
+    <div class="flex-row" style="margin-top:12px; justify-content:flex-end;">
+      <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('modalPrefijosPQ').remove()">Cerrar</button>
+    </div>
+  </div>`;
+  document.body.appendChild(w);
+  w.addEventListener('click', e => { if (e.target === w) w.remove(); });
+  renderListaPrefijosPQ();
+}
+
+function limpiarFormPrefijoPQ() {
+  const a = document.getElementById('pqPrefInp'); if (a) a.value = '';
+  const b = document.getElementById('pqConsInp'); if (b) b.value = '';
+  const c = document.getElementById('pqBoxInp'); if (c) c.value = '';
+}
+
+function editarPrefijoPQ(pref) {
+  const item = asegurarPrefijosPQ()[pref];
+  if (!item) return;
+  document.getElementById('pqPrefInp').value = item.prefijo || pref;
+  document.getElementById('pqConsInp').value = item.consignatario || '';
+  document.getElementById('pqBoxInp').value = item.box || '';
+  document.getElementById('pqPrefInp').focus();
+}
+
+function guardarPrefijoPQ() {
+  if (!isProgrammerSession()) return;
+  const pref = (document.getElementById('pqPrefInp')?.value || '').trim().toUpperCase();
+  const cons = (document.getElementById('pqConsInp')?.value || '').trim().toUpperCase();
+  const box = (document.getElementById('pqBoxInp')?.value || '').trim();
+  if (!pref || pref.length < 2 || !cons) {
+    alert('Completá el Prefijo (ej: P84 o Q67) y el nombre del Consignatario.');
+    return;
+  }
+  const mapa = asegurarPrefijosPQ();
+  mapa[pref] = { prefijo: pref, consignatario: cons, box };
+  saveState();
+  limpiarFormPrefijoPQ();
+  renderListaPrefijosPQ();
+  if (typeof renderVolumetriaMap === 'function') renderVolumetriaMap();
+}
+
+function eliminarPrefijoPQ(pref) {
+  if (!isProgrammerSession()) return;
+  const mapa = asegurarPrefijosPQ();
+  if (!mapa[pref]) return;
+  if (!confirm(`¿Eliminar el prefijo "${pref}" (${mapa[pref].consignatario})?`)) return;
+  delete mapa[pref];
+  saveState();
+  renderListaPrefijosPQ();
+  if (typeof renderVolumetriaMap === 'function') renderVolumetriaMap();
+}
+
+function restaurarPrefijosPQBase() {
+  if (!isProgrammerSession()) return;
+  const mapa = asegurarPrefijosPQ();
+  let n = 0;
+  Object.entries(DEFAULT_PREFIJOS_PQ).forEach(([k, v]) => {
+    if (!mapa[k]) { mapa[k] = { ...v }; n++; }
+  });
+  saveState();
+  renderListaPrefijosPQ();
+  if (typeof renderVolumetriaMap === 'function') renderVolumetriaMap();
+  alert(`✅ Verificación lista: se incorporaron ${n} prefijo(s) faltante(s) de la tabla base P/Q.`);
+}
+
+function renderListaPrefijosPQ() {
+  const el = document.getElementById('listaPrefijosPQ');
+  if (!el) return;
+  const q = (document.getElementById('pqBuscarPrefInp')?.value || '').trim().toUpperCase();
+  const items = Object.values(asegurarPrefijosPQ())
+    .filter(x => !q || String(x.prefijo).toUpperCase().includes(q) || String(x.consignatario).toUpperCase().includes(q))
+    .sort((a, b) => String(b.prefijo).localeCompare(String(a.prefijo)));
+
+  if (!items.length) {
+    el.innerHTML = `<div class="empty-box">No hay prefijos que coincidan con la búsqueda.</div>`;
+    return;
+  }
+  el.innerHTML = items.map(x => `
+    <div class="guia-item" style="padding:8px 12px;">
+      <div class="guia-meta">
+        <div class="guia-title">
+          <span class="turno-badge">${escHtmlCons(x.prefijo)}</span>
+          <span>${escHtmlCons(x.consignatario)}</span>
+          ${x.box ? `<span class="tag-pill">Box: ${escHtmlCons(x.box)}</span>` : ''}
+        </div>
+      </div>
+      <div class="flex-row">
+        <button type="button" class="btn btn-sky btn-sm" onclick="editarPrefijoPQ('${escHtmlCons(x.prefijo)}')">✏️</button>
+        <button type="button" class="btn btn-danger btn-sm" onclick="eliminarPrefijoPQ('${escHtmlCons(x.prefijo)}')">🗑️</button>
+      </div>
+    </div>
+  `).join('');
+}
 
 </script>
 <style>
@@ -7830,7 +8668,15 @@ function pqExtractRow(raw) {
 function pqHomologar(row) {
   const guiaN = pqNorm(row.guia);
   const consN = pqNorm(row.consignatarioRaw);
-  const prefijoGuia = guiaN.split('-')[0] || guiaN.slice(0, 3);
+  const prefijo3 = guiaN.slice(0, 3);
+  const prefijoGuia = guiaN.split('-')[0] || prefijo3;
+
+  // 0. Tabla oficial de prefijos P/Q (3 primeros caracteres de la Guía hija)
+  const mapaPQ = typeof asegurarPrefijosPQ === 'function' ? asegurarPrefijosPQ() : (state.prefijosPQ || {});
+  const hitPQ = mapaPQ[prefijo3] || mapaPQ[prefijoGuia];
+  if (hitPQ && hitPQ.consignatario) {
+    return { nombre: String(hitPQ.consignatario).trim(), homologado: true, boxSug: String(hitPQ.box || '').trim() };
+  }
 
   let boxSug = '';
   // 1. Coincidencia exacta normalizada por prefijo / guía / código
@@ -8337,20 +9183,71 @@ renderVolumetriaMap = function () {
   document.querySelectorAll('[onclick="abrirModalGestionSector()"],[onclick="abrirModalNuevoBox()"]').forEach(b => b.classList.toggle('hidden', !p));
 };
 
-/* ---------- Modal de datos en bruto ---------- */
+/* ---------- Modal resumido de Box (solo datos clave de guías, sin JSON crudo) ---------- */
 const editar0 = seleccionarBoxMapa;
 seleccionarBoxMapa = function (n) {
   cerrarRaw();
-  const i = info(n), c = i.boxCfg, movs = (state.movBox || []).filter(m => m.de === n || m.a === n || i.guiasEnBox.some(g => g.id === m.guiaId));
+  const i = info(n), c = i.boxCfg;
   const w = document.createElement('div'); w.id = 'modalRawBox'; w.className = 'modal-backdrop';
-  w.innerHTML = `<div class="card-sub" style="background:var(--surface);max-width:760px;width:94%;max-height:86vh;overflow:auto">
-  <h3>${esc(n)}</h3><p>${esc(c.sector)}. ${REGLA[c.regla || '']}. ${i.bultosOcupados}/${c.capBultos || '∞'} bultos, ${i.kgOcupados.toFixed(1)}/${c.capKg || '∞'} kg.</p>
-  ${i.guiasEnBox.map(g => { const m = movs.find(x => x.guiaId === g.id && x.a === n); return `<details open><summary><b>${esc(g.guiaHija)}</b>: ${esc(g.consignatario)}</summary><p>Turno ${esc(g.turno || '—')}, la llevó ${esc(g.operario || '—')}<br>${esc(g.bultos)} bultos, ${kgDe(g)} kg<br>Ingreso: ${esc(g.fechaHoraUbicacion || g.fechaUbicacion || '—')}<br>Sector origen: ${esc(m?.de ? state.boxes[m.de]?.sector || m.de : g.origen || '—')}</p><pre style="white-space:pre-wrap;font-size:11px">${esc(JSON.stringify(g, null, 1))}</pre></details>`; }).join('') || '<p>Box libre.</p>'}
-  <h4>Movimientos</h4>${movs.slice(0, 60).map(m => `<div>${fmtTs(m.ts)}, ${esc(m.guia)}: ${esc(m.de || 'ingreso')} a ${esc(m.a || 'egreso')} (${esc(m.op || '—')})</div>`).join('') || '<div>Sin movimientos registrados.</div>'}
-  ${esProg() ? `<p><label>Regla <select id="rawRegla">${Object.entries(REGLA).map(([k, t]) => `<option value="${k}" ${k === (c.regla || '') ? 'selected' : ''}>${t}</option>`).join('')}</select></label> <button class="btn btn-sky btn-sm" id="rawEditar">Editar posición</button> <button class="btn btn-ghost btn-sm" id="rawQuitar">Quitar del mapa</button></p>` : ''}
-  <button class="btn btn-lime btn-sm" id="rawCerrar">Cerrar</button></div>`;
+  const guiasHtml = i.guiasEnBox.length
+    ? `<div class="guia-list">` + i.guiasEnBox.map(g => {
+        const badgeFase = g.espacioLiberado || g.fase === 4
+          ? `<span class="badge-fase f4">Fase 4 · Espacio Liberado</span>`
+          : g.fase === 1
+            ? `<span class="badge-fase f1">Fase 1 · Solicitud Cargada</span>`
+            : g.fase === 2
+              ? `<span class="badge-fase f2">Fase 2 · Movimiento Warehouse</span>`
+              : `<span class="badge-fase f3">Fase 3 · En Box</span>`;
+        const opHtml = g.servicioTomado && g.operario
+          ? `<span class="tag-taken">👷 Tomado por: ${esc(g.operario)}</span>`
+          : `<span class="tag-pill">Sin tomar</span>`;
+        const alertaPeso = g.problemaPeso
+          ? `<span class="tag-warn">⚠️ Balanza: ${g.pesoBalanza}kg - Tara ${g.tara}kg = Neto ${g.pesoNeto}kg</span>`
+          : '';
+        return `
+          <div class="guia-item ${g.problemaPeso ? 'weight-issue' : ''} ${g.servicioTomado ? 'taken-other' : ''}">
+            <div class="guia-meta">
+              <div class="guia-title">
+                <span class="turno-badge">${esc(g.turno || '-')}</span>
+                <span>${esc(g.guiaHija)}</span>
+                <span class="tag-pill">${esc(g.consignatario)}</span>
+                ${badgeFase}
+                ${opHtml}
+                ${alertaPeso}
+              </div>
+              <div class="guia-sub">
+                🕒 Carga: <b>${esc(g.fechaHoraCarga || g.fechaCreacion || '-')}</b> · Act: <b>${esc(g.fechaActualizacion || '-')}</b> · Manifiesto: <b>${esc(g.manifiesto || '-')}</b> · Bultos: <b>${esc(g.bultos || 0)}</b> · Peso: <b>${kgDe(g)} kg</b>
+              </div>
+              <div class="guia-sub">
+                LPNs: <b>${esc((g.lpns || []).join(', ') || 'Sin LPN')}</b> · Origen: <b>${esc(g.origen || 'Sin definir')}</b> · Box: <b>${esc(g.box || n)}</b>
+              </div>
+            </div>
+          </div>`;
+      }).join('') + `</div>`
+    : `<div class="empty-box" style="margin-top:8px;">Box libre (sin guías cargadas).</div>`;
+
+  w.innerHTML = `<div class="modal-card" style="max-width:780px;width:94%;max-height:86vh;overflow:auto">
+    <div class="section-header" style="margin-bottom:8px;">
+      <h2>📦 ${esc(n)} <span class="tag-pill">${i.guiasEnBox.length} guía(s)</span></h2>
+      <button type="button" class="btn btn-ghost btn-sm" id="rawCerrarTop">✕</button>
+    </div>
+    <div style="font-size:var(--fs-sub); color:var(--text-muted); margin-bottom:10px;">
+      <b>${esc(c.sector)}</b> · ${esc(REGLA[c.regla || ''])} · Bultos: <b>${i.bultosOcupados}/${c.capBultos || '∞'}</b> · Kg: <b>${i.kgOcupados.toFixed(1)}/${c.capKg || '∞'}</b>
+    </div>
+    ${guiasHtml}
+    ${esProg() ? `<div class="flex-row" style="margin-top:12px; padding-top:10px; border-top:1px solid var(--border); justify-content:space-between; align-items:flex-end;">
+      <div style="flex:1; min-width:200px;"><label for="rawRegla">Regla de posición</label><select id="rawRegla">${Object.entries(REGLA).map(([k, t]) => `<option value="${k}" ${k === (c.regla || '') ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+      <div class="flex-row">
+        <button type="button" class="btn btn-sky btn-sm" id="rawEditar">✏️ Editar posición</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="rawQuitar">🗑️ Quitar del mapa</button>
+      </div>
+    </div>` : ''}
+    <div class="flex-row" style="margin-top:12px; justify-content:flex-end;">
+      <button type="button" class="btn btn-lime btn-sm" id="rawCerrar">Cerrar</button>
+    </div>
+  </div>`;
   document.body.appendChild(w);
-  w.onclick = e => { if (e.target === w || e.target.id === 'rawCerrar') cerrarRaw(); };
+  w.onclick = e => { if (e.target === w || e.target.id === 'rawCerrar' || e.target.id === 'rawCerrarTop') cerrarRaw(); };
   if (esProg()) {
     $('rawRegla').onchange = e => { state.boxes[n].regla = e.target.value; saveState(); renderVolumetriaMap(); };
     $('rawEditar').onclick = () => { cerrarRaw(); editar0(n); };
