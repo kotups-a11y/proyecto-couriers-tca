@@ -6783,8 +6783,9 @@ function extraerDatosFilaWms(row) {
   const pesoVal = +parsearNumeroWms(pesoRaw).toFixed(3);
 
   const ubicVal = String(mapa['ubicación'] ?? mapa['ubicacion'] ?? mapa['box'] ?? '').trim();
+  const fechaRaw = mapa['fecha de creación'] ?? mapa['fecha de creacion'] ?? mapa['fecha creación'] ?? mapa['fecha creacion'] ?? mapa['fecha'] ?? mapa['created'] ?? '';
 
-  return { guiaVal, lpnVal, bultosVal, pesoVal, ubicVal };
+  return { guiaVal, lpnVal, bultosVal, pesoVal, ubicVal, fechaRaw };
 }
 
 function cruzarModalConExportWms(silencioso = false) {
@@ -8422,6 +8423,26 @@ function renderListaPrefijosPQ() {
     border: 1px solid var(--border); background: var(--input-bg); color: var(--text);
   }
   .pq-inp-box { width: 112px; }
+  .pq-th-inner { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+  .pq-fbtn {
+    background: transparent; border: 1px solid var(--border); color: var(--text-muted);
+    border-radius: 4px; padding: 1px 5px; font-size: 0.7rem; cursor: pointer; line-height: 1.2;
+  }
+  .pq-fbtn:hover { color: var(--text); border-color: var(--lime); }
+  .pq-fbtn.active { background: var(--lime); color: #0f172a; border-color: var(--lime-bright); font-weight: 800; }
+  .pq-excel-menu {
+    position: fixed; z-index: 99999; width: 265px; max-height: 390px;
+    background: var(--surface); color: var(--text); border: 1px solid var(--border-strong);
+    border-radius: 10px; padding: 10px; box-shadow: 0 12px 30px rgba(0,0,0,0.42);
+    display: flex; flex-direction: column; gap: 7px; font-size: var(--fs-label);
+  }
+  .pq-excel-vals {
+    max-height: 175px; overflow-y: auto; border: 1px solid var(--border); border-radius: 7px;
+    padding: 6px; background: var(--surface-3); display: grid; gap: 4px;
+  }
+  .pq-excel-vals label {
+    display: flex; align-items: center; gap: 6px; margin: 0; font-weight: 500; color: var(--text); cursor: pointer; font-size: var(--fs-label);
+  }
   @media print {
     body.printing-pq .topbar, body.printing-pq .nav-row, body.printing-pq #topImportExportDrawer,
     body.printing-pq #viewConsignatario, body.printing-pq #viewAdmin, body.printing-pq #viewWarehouse,
@@ -8583,6 +8604,9 @@ const pqState = {
   incluirCouriersPlural: false,
   buscarTexto: '',
   agruparPorGuia: false,
+  sortCol: '',
+  sortDir: 'asc',
+  colFilters: {},
   selectedLpns: new Set(),
   edits: {}, // key = lpn -> { tara: '', box: '', consignatario: '' }
   tablaConsignatario: (() => {
@@ -8616,16 +8640,27 @@ function pqParseNum(v) {
 function pqParseDateIso(v) {
   if (v == null || v === '') return { iso: '', display: '' };
   if (typeof v === 'number' && v > 20000 && v < 80000) {
-    // Excel serial date
-    const d = new Date(Math.round((v - 25569) * 86400 * 1000));
+    // Excel serial date (con hora opcional)
+    const ms = Math.round((v - 25569) * 86400 * 1000);
+    const d = new Date(ms);
     const y = d.getUTCFullYear(), m = String(d.getUTCMonth() + 1).padStart(2, '0'), day = String(d.getUTCDate()).padStart(2, '0');
-    return { iso: `${y}-${m}-${day}`, display: `${day}/${m}/${y}` };
+    const hh = String(d.getUTCHours()).padStart(2, '0'), mm = String(d.getUTCMinutes()).padStart(2, '0');
+    const hasTime = (v % 1) > 0.0001;
+    return { iso: `${y}-${m}-${day}`, display: hasTime ? `${day}/${m}/${y} ${hh}:${mm}` : `${day}/${m}/${y}` };
   }
   const s = String(v).trim();
-  let m = s.match(/^(\d{2})\/(\d{2})\/(\d{4})(.*)$/);
-  if (m) return { iso: `${m[3]}-${m[2]}-${m[1]}`, display: s };
-  m = s.match(/^(\d{4})-(\d{2})-(\d{2})(.*)$/);
-  if (m) return { iso: `${m[1]}-${m[2]}-${m[3]}`, display: `${m[3]}/${m[2]}/${m[1]}${m[4] || ''}` };
+  let m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})(.*)$/);
+  if (m) {
+    const dd = m[1].padStart(2, '0');
+    const mm = m[2].padStart(2, '0');
+    const yyyy = m[3].length === 2 ? ('20' + m[3]) : m[3];
+    return { iso: `${yyyy}-${mm}-${dd}`, display: s };
+  }
+  m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(.*)$/);
+  if (m) {
+    const mm = m[2].padStart(2, '0'), dd = m[3].padStart(2, '0');
+    return { iso: `${m[1]}-${mm}-${dd}`, display: `${dd}/${mm}/${m[1]}${m[4] || ''}` };
+  }
   return { iso: '', display: s };
 }
 function pqSanitizeMani(v) {
@@ -8746,8 +8781,151 @@ function pqGetFilteredRows() {
     }
     out.push(item);
   }
-  return out;
+  // Aplicar filtros por columna (estilo Excel)
+  const activeCols = Object.entries(pqState.colFilters || {}).filter(([, set]) => set && set.size > 0);
+  let res = activeCols.length
+    ? out.filter(item => activeCols.every(([col, allowed]) => allowed.has(pqColVal(item, col))))
+    : out;
+
+  // Aplicar ordenamiento de columna si está activo
+  if (pqState.sortCol) {
+    const col = pqState.sortCol;
+    const dir = pqState.sortDir === 'desc' ? -1 : 1;
+    res = [...res].sort((a, b) => {
+      if (col === 'disponible' || col === 'pesoBruto' || col === 'pesoBalanza' || col === 'taraFinal') {
+        return ((parseFloat(a[col]) || 0) - (parseFloat(b[col]) || 0)) * dir;
+      }
+      if (col === 'fechaDisplay') {
+        return String(a.fechaIso || '').localeCompare(String(b.fechaIso || '')) * dir;
+      }
+      return pqColVal(a, col).localeCompare(pqColVal(b, col), 'es', { numeric: true }) * dir;
+    });
+  }
+  return res;
 }
+
+function pqColVal(item, col) {
+  const v = item[col];
+  if (v === '' || v === null || v === undefined) return '(Vacío)';
+  return String(v).trim();
+}
+
+function pqGetBaseRowsSinColFilter(excludeCol) {
+  const saved = pqState.colFilters;
+  const temp = {};
+  Object.entries(saved || {}).forEach(([k, s]) => { if (k !== excludeCol && s && s.size > 0) temp[k] = s; });
+  pqState.colFilters = temp;
+  const prevSort = pqState.sortCol;
+  pqState.sortCol = '';
+  const rows = pqGetFilteredRows();
+  pqState.colFilters = saved;
+  pqState.sortCol = prevSort;
+  return rows;
+}
+
+window.pqCerrarExcelMenu = function () {
+  document.getElementById('pqExcelFilterMenu')?.remove();
+};
+
+window.pqAbrirFiltroCol = function (ev, col, titulo) {
+  ev.stopPropagation();
+  const prev = document.getElementById('pqExcelFilterMenu');
+  if (prev && prev.dataset.col === col) { prev.remove(); return; }
+  if (prev) prev.remove();
+
+  const rows = pqGetBaseRowsSinColFilter(col);
+  const uniqueVals = [...new Set(rows.map(r => pqColVal(r, col)))].sort((a, b) => a.localeCompare(b, 'es', { numeric: true }));
+  const currentSet = pqState.colFilters[col];
+
+  const menu = document.createElement('div');
+  menu.id = 'pqExcelFilterMenu';
+  menu.className = 'pq-excel-menu';
+  menu.dataset.col = col;
+  const rect = ev.currentTarget.getBoundingClientRect();
+  const left = Math.min(window.innerWidth - 280, Math.max(8, rect.left - 190));
+  const top = Math.min(window.innerHeight - 400, rect.bottom + 4);
+  menu.style.left = left + 'px';
+  menu.style.top = top + 'px';
+
+  menu.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <strong style="color:var(--lime-bright);font-size:var(--fs-sub);">${esc(titulo)}</strong>
+      <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 6px;" onclick="pqCerrarExcelMenu()">✕</button>
+    </div>
+    <div style="display:grid;gap:4px;">
+      <button type="button" class="btn btn-ghost btn-sm" style="justify-content:flex-start;" onclick="pqOrdenarCol('${col}','asc')">↑ Ordenar A → Z (Menor a mayor)</button>
+      <button type="button" class="btn btn-ghost btn-sm" style="justify-content:flex-start;" onclick="pqOrdenarCol('${col}','desc')">↓ Ordenar Z → A (Mayor a menor)</button>
+      <button type="button" class="btn btn-ghost btn-sm" style="justify-content:flex-start;" onclick="pqLimpiarFiltroCol('${col}')">🧹 Borrar filtro de esta columna</button>
+    </div>
+    <input type="text" id="pqExcelSearch" placeholder="Buscar valor..." oninput="pqFiltrarListaExcel(this.value)" />
+    <label style="display:flex;align-items:center;gap:6px;margin:0;cursor:pointer;">
+      <input type="checkbox" id="pqExcelSelAll" ${!currentSet ? 'checked' : ''} onchange="pqToggleTodosExcel(this.checked)" />
+      <b>(Seleccionar todo · ${uniqueVals.length})</b>
+    </label>
+    <div class="pq-excel-vals" id="pqExcelVals">
+      ${uniqueVals.map(v => {
+        const chk = !currentSet || currentSet.has(v);
+        return `<label data-val="${esc(v.toLowerCase())}"><input type="checkbox" class="pq-excel-chk" value="${esc(v)}" ${chk ? 'checked' : ''} /> <span>${esc(v)}</span></label>`;
+      }).join('')}
+    </div>
+    <div class="flex-row" style="justify-content:flex-end;gap:6px;">
+      <button type="button" class="btn btn-ghost btn-sm" onclick="pqCerrarExcelMenu()">Cancelar</button>
+      <button type="button" class="btn btn-lime btn-sm" onclick="pqAplicarFiltroCol('${col}')">Aplicar</button>
+    </div>`;
+  document.body.appendChild(menu);
+  setTimeout(() => {
+    const closeOutside = (e) => {
+      if (!menu.contains(e.target)) { menu.remove(); document.removeEventListener('click', closeOutside); }
+    };
+    document.addEventListener('click', closeOutside);
+  }, 20);
+};
+
+window.pqFiltrarListaExcel = function (txt) {
+  const q = String(txt || '').trim().toLowerCase();
+  document.querySelectorAll('#pqExcelVals label').forEach(lbl => {
+    lbl.style.display = (!q || (lbl.dataset.val || '').includes(q)) ? 'flex' : 'none';
+  });
+};
+window.pqToggleTodosExcel = function (checked) {
+  document.querySelectorAll('#pqExcelVals label').forEach(lbl => {
+    if (lbl.style.display !== 'none') {
+      const cb = lbl.querySelector('input');
+      if (cb) cb.checked = checked;
+    }
+  });
+};
+window.pqOrdenarCol = function (col, dir) {
+  pqState.sortCol = col;
+  pqState.sortDir = dir;
+  pqCerrarExcelMenu();
+  renderVolumetriaMap();
+};
+window.pqLimpiarFiltroCol = function (col) {
+  delete pqState.colFilters[col];
+  if (pqState.sortCol === col) pqState.sortCol = '';
+  pqCerrarExcelMenu();
+  renderVolumetriaMap();
+};
+window.pqAplicarFiltroCol = function (col) {
+  const chks = [...document.querySelectorAll('#pqExcelVals .pq-excel-chk')];
+  const sel = chks.filter(c => c.checked).map(c => c.value);
+  if (sel.length === 0 || sel.length === chks.length) {
+    delete pqState.colFilters[col];
+  } else {
+    pqState.colFilters[col] = new Set(sel);
+  }
+  pqCerrarExcelMenu();
+  renderVolumetriaMap();
+};
+window.pqLimpiarTodosFiltrosExcel = function () {
+  pqState.colFilters = {};
+  pqState.sortCol = '';
+  pqState.fechaDesde = '';
+  pqState.fechaHasta = '';
+  pqState.buscarTexto = '';
+  renderVolumetriaMap();
+};
 
 window.pqHandleFiles = function (ev) {
   const files = Array.from(ev.target.files || []);
@@ -8989,16 +9167,23 @@ function renderGrillaAdelantoCourier() {
         <thead>
           <tr>
             <th class="pq-no-print" style="width:34px;text-align:center;"><input type="checkbox" ${allChecked ? 'checked' : ''} onchange="pqToggleAll(this.checked)" /></th>
-            <th>1. Guía hija</th>
-            <th>2. LPN</th>
-            <th>3. Disponible</th>
-            <th>4. Peso bruto</th>
-            <th>5. Ubicación</th>
-            <th>6. Peso Balanza</th>
-            <th>7. TARA</th>
-            <th>8. LLEVAR A BOX</th>
-            <th>9. CONSIGNATARIO</th>
-            <th>10. FECHA DE CREACION</th>
+            ${[
+              ['guia', '1. Guía hija'],
+              ['lpn', '2. LPN'],
+              ['disponible', '3. Disponible'],
+              ['pesoBruto', '4. Peso bruto'],
+              ['ubicacion', '5. Ubicación'],
+              ['pesoBalanza', '6. Peso Balanza'],
+              ['taraFinal', '7. TARA'],
+              ['boxFinal', '8. LLEVAR A BOX'],
+              ['consFinal', '9. CONSIGNATARIO'],
+              ['fechaDisplay', '10. FECHA DE CREACION']
+            ].map(([k, lbl]) => {
+              const hasF = Boolean(pqState.colFilters[k] && pqState.colFilters[k].size > 0);
+              const isS = pqState.sortCol === k;
+              const ico = isS ? (pqState.sortDir === 'asc' ? '↑' : '↓') : '▾';
+              return `<th><div class="pq-th-inner"><span>${lbl}</span><button type="button" class="pq-fbtn pq-no-print ${hasF || isS ? 'active' : ''}" onclick="pqAbrirFiltroCol(event,'${k}','${lbl}')" title="Filtrar u ordenar ${lbl}">${ico}</button></div></th>`;
+            }).join('')}
             <th class="pq-no-print">MANI</th>
           </tr>
         </thead>
@@ -9222,6 +9407,9 @@ seleccionarBoxMapa = function (n) {
                 LPNs: <b>${esc((g.lpns || []).join(', ') || 'Sin LPN')}</b> · Origen: <b>${esc(g.origen || 'Sin definir')}</b> · Box: <b>${esc(g.box || n)}</b>
               </div>
             </div>
+            <div class="flex-row">
+              <button type="button" class="btn btn-teal btn-sm" onclick="liberarGuiaForzadaDesdeMapa('${esc(g.id)}','${esc(n)}')" title="Liberar esta guía del box de forma forzada">🔓 Liberar del box</button>
+            </div>
           </div>`;
       }).join('') + `</div>`
     : `<div class="empty-box" style="margin-top:8px;">Box libre (sin guías cargadas).</div>`;
@@ -9263,6 +9451,184 @@ function aplicar(cambios) {
   cambios.forEach(([g, box, fecha, hora]) => { g.box = box; g.fechaUbicacion = fecha; g.fechaHoraUbicacion = hora; g.fechaActualizacion = todayStr(); });
   saveState(); cambios.forEach(([g]) => guardarGuiaEnSupabase(g)); renderAll();
 }
+window.liberarGuiaForzadaDesdeMapa = function (guiaId, boxName) {
+  if (!hasValidAdminSession()) return alert('Ingresá con un perfil interno.');
+  const g = state.guias.find(x => x.id === guiaId);
+  if (!g) return;
+  if (!confirm(`¿Liberar de forma forzada la guía ${g.guiaHija} del box ${boxName}?`)) return;
+  g.boxAnterior = g.box || boxName || g.boxAnterior || '';
+  g.box = '';
+  g.espacioLiberado = true;
+  g.fase = 4;
+  g.fechaLiberacion = todayStr();
+  g.fechaActualizacion = todayStr();
+  saveState();
+  if (typeof guardarGuiaEnSupabase === 'function') guardarGuiaEnSupabase(g);
+  renderAll();
+  seleccionarBoxMapa(boxName);
+};
+
+window.cargarExportDirectoAlMapa = function (event) {
+  if (!hasValidAdminSession()) { alert('Ingresá con un perfil interno.'); event.target.value = ''; return; }
+  const file = event.target.files?.[0];
+  if (!file) return;
+  if (typeof XLSX === 'undefined') { alert('No se cargó la librería XLSX.'); event.target.value = ''; return; }
+
+  const reader = new FileReader();
+  reader.onload = function (e) {
+    try {
+      const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
+      const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' });
+      sembrar();
+
+      // Filtro de antigüedad (predeterminado: 5 días desde la fecha actual; 0 = sin límite)
+      const rawDias = parseInt(document.getElementById('inpDiasExportMapa')?.value, 10);
+      const diasMax = (!isNaN(rawDias) && rawDias >= 0) ? rawDias : 5;
+      let fechaCorteIso = '';
+      if (diasMax > 0) {
+        const dCorte = new Date();
+        dCorte.setDate(dCorte.getDate() - diasMax);
+        fechaCorteIso = `${dCorte.getFullYear()}-${String(dCorte.getMonth() + 1).padStart(2, '0')}-${String(dCorte.getDate()).padStart(2, '0')}`;
+      }
+
+      // Mapa de las posiciones predeterminadas del mapa (normalizadas)
+      const posPredet = new Map(Object.keys(state.boxes).filter(n => !state.boxes[n].oculto).map(n => [norm(n), n]));
+      const porGuia = new Map();
+      let descartadasPorFecha = 0;
+
+      rows.forEach(raw => {
+        const { guiaVal, lpnVal, bultosVal, pesoVal, ubicVal, fechaRaw } = extraerDatosFilaWms(raw);
+        if (!guiaVal) return;
+        const boxOficial = posPredet.get(norm(ubicVal));
+        if (!boxOficial) return; // solo ubicaciones predeterminadas del mapa
+
+        const fParsed = typeof pqParseDateIso === 'function' ? pqParseDateIso(fechaRaw) : { iso: '', display: '' };
+        if (diasMax > 0) {
+          if (!fParsed.iso || fParsed.iso < fechaCorteIso) {
+            descartadasPorFecha++;
+            return;
+          }
+        }
+
+        if (!porGuia.has(guiaVal)) {
+          const hom = typeof pqHomologar === 'function' ? pqHomologar({ guia: guiaVal, consignatarioRaw: '' }) : { nombre: '' };
+          porGuia.set(guiaVal, {
+            guia: guiaVal,
+            box: boxOficial,
+            bultos: 0,
+            peso: 0,
+            lpns: [],
+            fechaIso: fParsed.iso || '',
+            fechaDisplay: fParsed.display || '',
+            consignatario: (hom.nombre && hom.nombre !== '—') ? hom.nombre : 'COURIER EXPORT'
+          });
+        }
+        const acc = porGuia.get(guiaVal);
+        acc.box = boxOficial;
+        acc.bultos += Math.max(0, bultosVal);
+        acc.peso = +(acc.peso + Math.max(0, pesoVal)).toFixed(3);
+        if (lpnVal && !acc.lpns.includes(lpnVal)) acc.lpns.push(lpnVal);
+        if (fParsed.iso && (!acc.fechaIso || fParsed.iso > acc.fechaIso)) {
+          acc.fechaIso = fParsed.iso;
+          acc.fechaDisplay = fParsed.display;
+        }
+      });
+
+      const hoy = todayStr(), ahoraTxt = exactDateTimeStr();
+      let actualizadas = 0, creadas = 0, limpiadas = 0;
+      const tocadas = [];
+
+      // 1. Limpiar guías que estaban en boxes predeterminados y NO figuran en el Export
+      state.guias.forEach(g => {
+        if (g.espacioLiberado || g.fase < 2 || !g.box) return;
+        if (!posPredet.has(norm(g.box))) return;
+        const key = String(g.guiaHija || '').trim().toUpperCase();
+        if (!porGuia.has(key)) {
+          g.boxAnterior = g.box;
+          g.box = '';
+          g.espacioLiberado = true;
+          g.fase = 4;
+          g.fechaLiberacion = hoy;
+          g.fechaActualizacion = hoy;
+          tocadas.push(g);
+          limpiadas++;
+        }
+      });
+
+      // 2. Actualizar existentes o crear nuevas en las posiciones predeterminadas
+      porGuia.forEach((infoExp, guiaKey) => {
+        let g = state.guias.find(x => String(x.guiaHija || '').trim().toUpperCase() === guiaKey);
+        if (g) {
+          g.box = infoExp.box;
+          g.espacioLiberado = false;
+          if (g.fase < 2 || g.fase === 4) g.fase = 3;
+          if (infoExp.bultos > 0) g.bultos = infoExp.bultos;
+          if (infoExp.peso > 0) g.peso = infoExp.peso;
+          if (infoExp.lpns.length) g.lpns = [...new Set([...(g.lpns || []), ...infoExp.lpns])];
+          g.fechaUbicacion = hoy;
+          g.fechaHoraUbicacion = ahoraTxt;
+          g.fechaActualizacion = hoy;
+          tocadas.push(g);
+          actualizadas++;
+        } else {
+          const consKey = normTenant(infoExp.consignatario);
+          if (consKey) state.consignatarios[consKey] = infoExp.consignatario;
+          const nueva = {
+            id: 'g_exp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+            turno: nextTurno(),
+            guiaHija: infoExp.guia,
+            consignatario: infoExp.consignatario,
+            consignatarioKey: consKey,
+            estadoGuia: 'CERRADA',
+            tipo: 'COURIER',
+            manifiesto: '',
+            bultos: infoExp.bultos || 1,
+            peso: infoExp.peso || 0,
+            lpns: infoExp.lpns,
+            origen: 'EXPORT MAPA',
+            box: infoExp.box,
+            boxAnterior: '',
+            operario: 'EXPORT',
+            servicioTomado: true,
+            modoLibre: false,
+            fase: 3,
+            espacioLiberado: false,
+            problemaPeso: false,
+            pesoBalanza: 0,
+            tara: 0,
+            pesoNeto: 0,
+            obsPeso: '',
+            ecommersChecked: false,
+            fechaHoraCarga: infoExp.fechaDisplay || ahoraTxt,
+            timestampCarga: Date.now(),
+            fechaCreacion: infoExp.fechaIso || hoy,
+            fechaActualizacion: hoy,
+            fechaUbicacion: hoy,
+            fechaHoraUbicacion: ahoraTxt,
+            fechaLiberacion: '',
+            observacion: 'Cargada desde Export al Mapa'
+          };
+          state.guias.unshift(nueva);
+          tocadas.push(nueva);
+          creadas++;
+        }
+      });
+
+      saveState();
+      if (typeof guardarGuiaEnSupabase === 'function') tocadas.forEach(g => guardarGuiaEnSupabase(g));
+      renderAll();
+      const txtFiltroFecha = diasMax > 0
+        ? `Últimos ${diasMax} días (desde ${fechaCorteIso}) · Descartadas por antiguas: ${descartadasPorFecha}`
+        : 'Sin límite de antigüedad (todas las fechas)';
+      alert(`✅ Mapa actualizado desde "${file.name}":\n• Filtro de fecha: ${txtFiltroFecha}\n• Guías ubicadas/actualizadas: ${actualizadas}\n• Guías nuevas en mapa: ${creadas}\n• Guías limpiadas de boxes por ausencia: ${limpiadas}`);
+    } catch (err) {
+      alert('❌ Error al cargar el Export al mapa: ' + err.message);
+    }
+  };
+  reader.readAsArrayBuffer(file);
+  event.target.value = '';
+};
+
 window.inventarioInicial = function () {
   if (!hasValidAdminSession()) return alert('Ingresá con un perfil interno.');
   if (!state.wmsHasExport) return alert('Primero importá el export.');
@@ -9291,6 +9657,8 @@ $('btnMapaVistaGrilla').insertAdjacentHTML('afterend', `<button type="button" cl
 $('bannerUnificacionMapa').insertAdjacentHTML('beforebegin', `<div class="flex-row" style="align-items:center;gap:12px;flex-wrap:wrap;margin:8px 0">
 <label style="display:inline-flex;gap:6px;align-items:center;margin:0;cursor:pointer;"><input type="checkbox" id="chkArrastre"> Solo carga arrastrada</label>
 <button type="button" class="btn btn-ghost btn-sm" id="btnLimpiarMapa">Limpiar filtros</button>
+<label style="display:inline-flex;align-items:center;gap:5px;margin:0;font-size:var(--fs-label);color:var(--text-muted);" title="Antigüedad máxima en días desde hoy para traer guías del Export (0 = sin límite)"><span>📅 Antigüedad:</span><input type="number" id="inpDiasExportMapa" min="0" max="365" value="5" style="width:58px;padding:4px 6px;font-size:var(--fs-sub);" /><span>días</span></label>
+<label class="btn btn-sky btn-sm" style="margin:0;cursor:pointer;" title="Carga un archivo Export solo en las 131 posiciones predeterminadas del mapa filtrando por antigüedad y limpiando ausentes">📤 Cargar Export al Mapa<input type="file" accept=".xlsx,.xls,.csv" style="display:none;" onchange="cargarExportDirectoAlMapa(event)" /></label>
 <button type="button" class="btn btn-lime btn-sm" onclick="inventarioInicial()">Inventario Inicial</button>
 <button type="button" class="btn btn-ghost btn-sm" onclick="deshacerInventario()">Deshacer inventario</button>
 <b id="mapaResultados" aria-live="polite"></b></div>`);
