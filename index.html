@@ -1488,11 +1488,11 @@
           </div>
           <div>
             <label for="mapBoxCapBultos">Capacidad Máx. (Bultos)</label>
-            <input type="number" min="1" id="mapBoxCapBultos" />
+            <input type="number" min="0" id="mapBoxCapBultos" />
           </div>
           <div>
             <label for="mapBoxCapKg">Capacidad Máx. (Kg)</label>
-            <input type="number" min="1" step="any" id="mapBoxCapKg" />
+            <input type="number" min="0" step="any" id="mapBoxCapKg" />
           </div>
           <div>
             <label for="mapBoxEstado">Estado Operativo</label>
@@ -6520,13 +6520,16 @@ function guardarConfigBoxMapa() {
   if (!state.sectors[sectorVal]) {
     state.sectors[sectorVal] = { nombre: sectorVal, orientacion: '', nota: '' };
   }
+  const rawCapB = parseInt(document.getElementById('mapBoxCapBultos').value, 10);
+  const rawCapK = parseFloat(document.getElementById('mapBoxCapKg').value);
   state.boxes[bName] = {
     ...state.boxes[bName],
     nombre: bName,
     sector: sectorVal,
     orientacion: document.getElementById('mapBoxOrientacion').value.trim(),
-    capBultos: Math.max(1, parseInt(document.getElementById('mapBoxCapBultos').value, 10) || 40),
-    capKg: Math.max(1, parseFloat(document.getElementById('mapBoxCapKg').value) || 800),
+    capBultos: (!isNaN(rawCapB) && rawCapB >= 0) ? rawCapB : 40,
+    capKg: (!isNaN(rawCapK) && rawCapK >= 0) ? rawCapK : 800,
+    capManual: true,
     estado: document.getElementById('mapBoxEstado').value,
     nota: document.getElementById('mapBoxNota').value.trim()
   };
@@ -7017,10 +7020,19 @@ function limpiarFiltrosMov() {
   renderMovimientos();
 }
 
+function esGuiaDeExportMapa(g) {
+  if (!g) return false;
+  const op = String(g.operario || '').trim().toUpperCase();
+  const ori = String(g.origen || '').trim().toUpperCase();
+  const id = String(g.id || '');
+  return op === 'EXPORT' || ori === 'EXPORT MAPA' || id.startsWith('g_exp_');
+}
+
 function renderMovimientos() {
   const ahora = Date.now();
+  const guiasReales = (state.guias || []).filter(g => !esGuiaDeExportMapa(g));
   const nav = document.getElementById('cntNavMovimientos');
-  if (nav) nav.textContent = state.guias.filter(g => !g.espacioLiberado && g.fase >= 1 && g.fase <= 3).length;
+  if (nav) nav.textContent = guiasReales.filter(g => !g.espacioLiberado && g.fase >= 1 && g.fase <= 3).length;
   if (state.activeMainView !== 'viewMovimientos' || !hasValidAdminSession()) return;
 
   const setOpts = (id, vals, first) => {
@@ -7028,7 +7040,7 @@ function renderMovimientos() {
     el.innerHTML = `<option value="">${first}</option>` + vals.map(v => `<option value="${escHtmlCons(v)}">${escHtmlCons(v)}</option>`).join('');
     el.value = [...el.options].some(o => o.value === prev) ? prev : '';
   };
-  const uniq = k => [...new Set(state.guias.map(g => (g[k] || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const uniq = k => [...new Set(guiasReales.map(g => (g[k] || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
   setOpts('movConsignatario', uniq('consignatario'), 'Todos los consignatarios');
   setOpts('movOperario', uniq('operario'), 'Todos los operarios');
 
@@ -7036,7 +7048,7 @@ function renderMovimientos() {
   const txt = v('movBuscar').trim().toLowerCase(), fase = v('movFase'), cons = v('movConsignatario'), op = v('movOperario');
   const desde = v('movDesde'), hasta = v('movHasta'), umbral = (parseInt(v('movUmbral'), 10) || 60) * 60000, orden = v('movOrden');
 
-  let rows = state.guias.map(g => ({ g, c: movCalc(g, ahora) })).filter(({ g, c }) => {
+  let rows = guiasReales.map(g => ({ g, c: movCalc(g, ahora) })).filter(({ g, c }) => {
     if (fase === 'ACTIVAS' && c.fase > 3) return false;
     if (/^[1-4]$/.test(fase) && String(c.fase) !== fase) return false;
     if (cons && g.consignatario !== cons) return false;
@@ -7064,7 +7076,7 @@ function renderMovimientos() {
     kp('Fase 2 · En traslado', por(2).length, `Sin tomar: ${sinTomar} · prom.: ${fmtDur(avg(por(2).map(r => r.c.actual)))}`, 'var(--sky-light)', "setMovFase('2')") +
     kp('Fase 3 · En box', por(3).length, 'Demora total prom.: ' + fmtDur(avg(por(3).map(r => r.c.total))), 'var(--lime-bright)', "setMovFase('3')") +
     kp('Demoradas', demoradas, `Fase 1-2 con más de ${fmtDur(umbral)}`, 'var(--rose)', '') +
-    kp('Mostrando', rows.length, 'de ' + state.guias.length + ' guías', 'var(--text)', "limpiarFiltrosMov()");
+    kp('Mostrando', rows.length, 'de ' + guiasReales.length + ' guías', 'var(--text)', "limpiarFiltrosMov()");
 
   const MAX = 300;
   document.getElementById('movTbody').innerHTML = rows.length ? rows.slice(0, MAX).map(({ g, c }) => {
@@ -8478,7 +8490,7 @@ const CAT = [];
 const add = (n, s, b, k, regla = '') => CAT.push({ nombre: n, sector: s, capBultos: b, capKg: k, regla });
 
 // 1. PULMON Y ALMACENAJE PISO COU
-[[15, 3000], [15, 3000], [8, 2000], [8, 2000]].forEach((c, i) => add('PISO COU ' + (i + 1), SEC.PISO, c[0], c[1]));
+[[600, 3000], [600, 3000], [600, 2000], [600, 2000]].forEach((c, i) => add('PISO COU ' + (i + 1), SEC.PISO, c[0], c[1]));
 // 2. ALMACENAJE ESTIBA COU (CB/CA 0001..0011, 1001..1011, 2001..2011, 3001..3011 -> 88 posiciones)
 for (const p of ['CB', 'CA']) {
   for (let n = 0; n < 4; n++) {
@@ -8488,16 +8500,16 @@ for (const p of ['CB', 'CA']) {
   }
 }
 // 3. USO DIARIO BOX COURIER PLANTA BAJA (BOX 1..BOX 16)
-for (let i = 1; i <= 16; i++) add('BOX ' + i, SEC.PB, 8, 2000, 'DIARIO');
+for (let i = 1; i <= 16; i++) add('BOX ' + i, SEC.PB, 100, 2000, 'DIARIO');
 // 4. USO DIARIO BOX COURIER PLANTA ALTA (BOX 18..BOX 36)
-for (let i = 18; i <= 36; i++) add('BOX ' + i, SEC.PA, 8, 2000, 'DIARIO');
-// 5. GUARDADO TEMPORAL DE PAQUETES "JAULA DE VERIFICADO" ABIERTOS
-add('JAULA VERIFICADO', SEC.JAU, 10, 2000, 'JAULA');
+for (let i = 18; i <= 36; i++) add('BOX ' + i, SEC.PA, 100, 2000, 'DIARIO');
+// 5. GUARDADO TEMPORAL DE PAQUETES "JAULA DE VERIFICADO" ABIERTOS (ILIMITADO -> 0, 0)
+add('JAULA VERIFICADO', SEC.JAU, 0, 0, 'JAULA');
 // 6. ALMACENAJE Y CARGA PISO UPS (ILIMITADO -> 0, 0)
 add('BOX 50', SEC.UPS, 0, 0);
 add('PISO UPS', SEC.UPS, 0, 0);
-// 7. CALLE LATERAL CARGA
-add('CALLE LATERAL', SEC.CAL, 20, 4000, 'CARGA');
+// 7. CALLE LATERAL CARGA (ILIMITADO -> 0, 0)
+add('CALLE LATERAL', SEC.CAL, 0, 0, 'CARGA');
 
 const REGLA = {
   '': 'Sin regla especial',
@@ -8531,15 +8543,17 @@ function sembrar() {
   const cleanBoxes = {};
   CAT.forEach(c => {
     const prev = state.boxes?.[c.nombre] || {};
+    const esManual = Boolean(prev.capManual);
     cleanBoxes[c.nombre] = {
       orientacion: prev.orientacion || '',
       nota: prev.nota || '',
       estado: prev.estado || 'ACTIVO',
       oculto: Boolean(prev.oculto),
       nombre: c.nombre,
-      sector: c.sector,
-      capBultos: c.capBultos,
-      capKg: c.capKg,
+      sector: (esManual && prev.sector && OFFICIAL_SET.has(prev.sector)) ? prev.sector : c.sector,
+      capBultos: (esManual && prev.capBultos !== undefined) ? prev.capBultos : c.capBultos,
+      capKg: (esManual && prev.capKg !== undefined) ? prev.capKg : c.capKg,
+      capManual: esManual,
       regla: prev.regla !== undefined ? prev.regla : c.regla,
       cou: 1
     };
