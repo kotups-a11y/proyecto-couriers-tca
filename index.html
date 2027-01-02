@@ -7516,6 +7516,895 @@ sincronizar('inicio', { full: true });
 iniciarRealtimeSupabase();
 
 </script>
+<style>
+  /* ===== ESTILOS MAPA COURIER v3 (Sectores + Grilla Adelanto Courier / ECOMMERS) ===== */
+  .sec-summary-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+    gap: 12px; margin-top: 12px;
+  }
+  .sec-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    padding: 14px 16px; cursor: pointer; display: flex; flex-direction: column; gap: 8px;
+    transition: transform 0.16s var(--ease-smooth), border-color 0.2s var(--ease-smooth), box-shadow 0.2s var(--ease-smooth);
+  }
+  .sec-card:hover { transform: translateY(-2px); border-color: var(--lime); box-shadow: 0 6px 18px rgba(0,0,0,0.16); }
+  .sec-card.active { border: 2px solid var(--lime); box-shadow: 0 0 0 3px rgba(132, 204, 22, 0.18); }
+  .sec-card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+  .sec-card-title { font-family: var(--font-display); font-weight: 800; font-size: var(--fs-h3); color: var(--text); line-height: 1.25; }
+  .sec-card-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 2px; }
+  .sec-stat-pill {
+    background: var(--surface-3); border: 1px solid var(--border); border-radius: 8px;
+    padding: 6px 8px; text-align: center;
+  }
+  .sec-stat-pill strong { display: block; font-size: 0.95rem; color: var(--text); }
+  .sec-stat-pill span { font-size: var(--fs-micro); color: var(--text-muted); text-transform: uppercase; }
+  .sec-detail-panel {
+    margin-top: 14px; background: var(--surface); border: 2px solid var(--lime);
+    border-radius: 12px; padding: 16px; animation: fadeSlideIn 0.2s var(--ease-smooth);
+  }
+  /* ===== GRILLA ADELANTO COURIER (POWER QUERY + ECOMMERS) ===== */
+  .pq-shell { display: grid; gap: 12px; margin-top: 12px; }
+  .pq-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px;
+  }
+  .pq-table-wrap {
+    overflow: auto; max-height: 62vh; border: 1px solid var(--border); border-radius: 10px;
+    background: var(--surface);
+  }
+  table.pq-table {
+    width: 100%; border-collapse: collapse; font-size: var(--fs-table); min-width: 1120px;
+  }
+  table.pq-table thead th {
+    position: sticky; top: 0; z-index: 3;
+    background: var(--surface-2); color: var(--text);
+    border: 1px solid var(--border); padding: 8px 9px;
+    font-size: var(--fs-micro); text-transform: uppercase; letter-spacing: 0.35px; text-align: left;
+  }
+  table.pq-table tbody td {
+    border: 1px solid var(--border); padding: 6px 8px; vertical-align: middle;
+  }
+  table.pq-table tbody tr:nth-child(even) { background: rgba(148, 163, 184, 0.06); }
+  table.pq-table tbody tr.pq-checked { background: rgba(132, 204, 22, 0.14) !important; }
+  table.pq-table tbody tr.pq-subtotal-row {
+    background: rgba(148, 163, 184, 0.16) !important; font-weight: 700;
+  }
+  table.pq-table tfoot tr.pq-total-row td {
+    position: sticky; bottom: 0; z-index: 2;
+    background: #84cc16 !important; color: #0f172a !important;
+    font-weight: 800; border: 1px solid rgba(15, 23, 42, 0.25); padding: 9px 8px;
+  }
+  .pq-badge-unmapped {
+    display: inline-block; margin-left: 4px; padding: 1px 6px; border-radius: 999px;
+    font-size: 0.65rem; font-weight: 700; background: rgba(234, 179, 8, 0.22);
+    color: #854d0e; border: 1px solid rgba(202, 138, 4, 0.45);
+  }
+  html:not([data-theme="claro"]) .pq-badge-unmapped { color: #fde047; }
+  .pq-inp {
+    width: 82px; padding: 4px 6px; font-size: var(--fs-sub); border-radius: 6px;
+    border: 1px solid var(--border); background: var(--input-bg); color: var(--text);
+  }
+  .pq-inp-box { width: 112px; }
+  @media print {
+    body.printing-pq .topbar, body.printing-pq .nav-row, body.printing-pq #topImportExportDrawer,
+    body.printing-pq #viewConsignatario, body.printing-pq #viewAdmin, body.printing-pq #viewWarehouse,
+    body.printing-pq #viewMovimientos, body.printing-pq #viewUsuariosPerfiles,
+    body.printing-pq #viewMapaVolumetria .section-header, body.printing-pq #viewMapaVolumetria .inst-banner,
+    body.printing-pq #mapaVolumetriaKpis, body.printing-pq .mapa-toolbar,
+    body.printing-pq #viewMapaVolumetria .grid-form, body.printing-pq #bannerUnificacionMapa,
+    body.printing-pq #panelDetalleBoxMapa, body.printing-pq .pq-no-print { display: none !important; }
+    body.printing-pq #viewMapaVolumetria { display: block !important; border: 0 !important; padding: 0 !important; box-shadow: none !important; }
+    body.printing-pq .pq-table-wrap { max-height: none !important; overflow: visible !important; border: 1px solid #000 !important; }
+    body.printing-pq table.pq-table { min-width: 100% !important; font-size: 10px !important; color: #000 !important; }
+    body.printing-pq table.pq-table th, body.printing-pq table.pq-table td { border: 1px solid #000 !important; color: #000 !important; }
+    body.printing-pq .pq-inp { border: 0 !important; background: transparent !important; color: #000 !important; }
+  }
+</style>
+<script>
+/* ===== MAPA COURIER v3: 7 Sectores Reales, Catálogo Exacto, Resumen Clickeable, PB/PA Completo y Grilla Adelanto Courier ===== */
+(function(){
+const SEC = {
+  PISO: 'PULMON Y ALMACENAJE PISO COU',
+  EST:  'ALMACENAJE ESTIBA COU',
+  PB:   'USO DIARIO BOX COURIER PLANTA BAJA',
+  PA:   'USO DIARIO BOX COURIER PLANTA ALTA',
+  JAU:  'GUARDADO TEMPORAL DE PAQUETES "JAULA DE VERIFICADO" ABIERTOS',
+  UPS:  'ALMACENAJE Y CARGA PISO UPS',
+  CAL:  'CALLE LATERAL CARGA'
+};
+const OFFICIAL_SECTORS = Object.values(SEC);
+const OFFICIAL_SET = new Set(OFFICIAL_SECTORS);
+
+/* Catálogo exacto según planilla oficial (131 posiciones) */
+const CAT = [];
+const add = (n, s, b, k, regla = '') => CAT.push({ nombre: n, sector: s, capBultos: b, capKg: k, regla });
+
+// 1. PULMON Y ALMACENAJE PISO COU
+[[15, 3000], [15, 3000], [8, 2000], [8, 2000]].forEach((c, i) => add('PISO COU ' + (i + 1), SEC.PISO, c[0], c[1]));
+// 2. ALMACENAJE ESTIBA COU (CB/CA 0001..0011, 1001..1011, 2001..2011, 3001..3011 -> 88 posiciones)
+for (const p of ['CB', 'CA']) {
+  for (let n = 0; n < 4; n++) {
+    for (let i = 1; i <= 11; i++) {
+      add(p + ' ' + String(n * 1000 + i).padStart(4, '0'), SEC.EST, 2, 200);
+    }
+  }
+}
+// 3. USO DIARIO BOX COURIER PLANTA BAJA (BOX 1..BOX 16)
+for (let i = 1; i <= 16; i++) add('BOX ' + i, SEC.PB, 8, 2000, 'DIARIO');
+// 4. USO DIARIO BOX COURIER PLANTA ALTA (BOX 18..BOX 36)
+for (let i = 18; i <= 36; i++) add('BOX ' + i, SEC.PA, 8, 2000, 'DIARIO');
+// 5. GUARDADO TEMPORAL DE PAQUETES "JAULA DE VERIFICADO" ABIERTOS
+add('JAULA VERIFICADO', SEC.JAU, 10, 2000, 'JAULA');
+// 6. ALMACENAJE Y CARGA PISO UPS (ILIMITADO -> 0, 0)
+add('BOX 50', SEC.UPS, 0, 0);
+add('PISO UPS', SEC.UPS, 0, 0);
+// 7. CALLE LATERAL CARGA
+add('CALLE LATERAL', SEC.CAL, 20, 4000, 'CARGA');
+
+const REGLA = {
+  '': 'Sin regla especial',
+  DIARIO: 'Uso diario: no dejar carga para otro día',
+  JAULA: 'Verificación aduanera; se precinta al cierre',
+  CARGA: 'Boca de carga: cargar sí o sí'
+};
+
+const $ = id => document.getElementById(id);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const esProg = () => isProgrammerSession();
+const kgDe = g => (g.problemaPeso && g.pesoNeto > 0) ? g.pesoNeto : (parseFloat(g.peso) || 0);
+const consDe = g => g.consignatarioKey || normTenant(g.consignatario);
+
+let selectedSectorResumen = null;
+
+/* Limpia sectores viejos y deja SOLO los 7 reales y sus 131 posiciones (más posiciones que el programador haya creado dentro de esos 7 sectores) */
+function sembrar() {
+  const cleanSectors = {};
+  OFFICIAL_SECTORS.forEach(s => {
+    const prev = state.sectors?.[s];
+    cleanSectors[s] = {
+      nombre: s,
+      orientacion: prev?.orientacion || '',
+      nota: prev?.nota || ''
+    };
+  });
+  state.sectors = cleanSectors;
+
+  const catNames = new Set(CAT.map(c => c.nombre));
+  const cleanBoxes = {};
+  CAT.forEach(c => {
+    const prev = state.boxes?.[c.nombre] || {};
+    cleanBoxes[c.nombre] = {
+      orientacion: prev.orientacion || '',
+      nota: prev.nota || '',
+      estado: prev.estado || 'ACTIVO',
+      oculto: Boolean(prev.oculto),
+      nombre: c.nombre,
+      sector: c.sector,
+      capBultos: c.capBultos,
+      capKg: c.capKg,
+      regla: prev.regla !== undefined ? prev.regla : c.regla,
+      cou: 1
+    };
+  });
+  // Conservar posiciones extra SOLO si fueron creadas dentro de alguno de los 7 sectores oficiales
+  Object.entries(state.boxes || {}).forEach(([k, b]) => {
+    if (!catNames.has(k) && b && OFFICIAL_SET.has(b.sector) && !b.oculto) {
+      cleanBoxes[k] = { ...b, cou: 1 };
+    }
+  });
+  state.boxes = cleanBoxes;
+}
+
+function info(n) {
+  const i = calcularOcupacionBox(n);
+  const r = i.boxCfg.regla;
+  i.arrastre = r === 'DIARIO' && i.guiasEnBox.some(g => g.fechaUbicacion && g.fechaUbicacion !== todayStr());
+  i.carga = r === 'CARGA' && i.guiasEnBox.length > 0;
+  return i;
+}
+
+/* ---------- Trazabilidad ---------- */
+SLICES.movBox = { k: 'arr', id: x => x.id, g: () => state.movBox || [], s: v => { state.movBox = v.sort((a, b) => b.ts - a.ts).slice(0, 1500); } };
+let prev = new Map();
+const foto = () => { prev = new Map(state.guias.map(g => [g.id, g.espacioLiberado ? '' : (g.box || '')])); };
+const guardar0 = saveState;
+saveState = function () {
+  if (!_syncBusy) state.guias.forEach(g => {
+    const de = prev.get(g.id) || '', a = g.espacioLiberado ? '' : (g.box || '');
+    if (de !== a) {
+      const ts = Date.now();
+      (state.movBox = state.movBox || []).unshift({ id: g.id + '-' + ts, guiaId: g.id, guia: g.guiaHija, de, a, op: g.operario || '', ts });
+      state.movBox.length = Math.min(state.movBox.length, 1500);
+    }
+  });
+  foto();
+  return guardar0.apply(this, arguments);
+};
+const sync0 = sincronizar;
+sincronizar = async function () { const r = await sync0.apply(this, arguments); foto(); return r; };
+
+/* ---------- Permisos: TODO editable solo por el Programador ---------- */
+['abrirModalGestionSector', 'guardarSectorModal', 'editarSectorModal', 'eliminarSectorModal', 'eliminarSector', 'abrirModalNuevoBox', 'crearNuevoBoxMapa', 'guardarConfigBoxMapa'].forEach(n => {
+  const f = window[n];
+  if (typeof f !== 'function') return;
+  window[n] = function () {
+    if (!esProg()) return alert('⛔ Solo Oscar Alfredo Benítez (PROGRAMADOR) puede modificar sectores y posiciones.');
+    return f.apply(this, arguments);
+  };
+});
+
+/* ---------- MOTOR VISTA COMPACTA / GRILLA: ADELANTO COURIER (POWER QUERY + ECOMMERS) ---------- */
+const PQ_LS_CONS = 'courier_pq_tabla_consignatario_v1';
+const PQ_LS_PREF = 'courier_pq_tabla_prefijos_v1';
+
+const pqState = {
+  rawRows: [],
+  fileNames: [],
+  fechaDesde: '',
+  fechaHasta: '',
+  soloEstadoOk: true,
+  incluirCouriersPlural: false,
+  buscarTexto: '',
+  agruparPorGuia: false,
+  selectedLpns: new Set(),
+  edits: {}, // key = lpn -> { tara: '', box: '', consignatario: '' }
+  tablaConsignatario: (() => {
+    try { return JSON.parse(localStorage.getItem(PQ_LS_CONS) || '[]'); } catch (_) { return []; }
+  })(),
+  tablaPrefijos: (() => {
+    try { return JSON.parse(localStorage.getItem(PQ_LS_PREF) || '[]'); } catch (_) { return []; }
+  })()
+};
+
+function pqNorm(v) {
+  return String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toUpperCase().replace(/\s+/g, ' ');
+}
+function pqNormKey(v) {
+  return String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+function pqParseNum(v) {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
+  const s = String(v ?? '').trim();
+  if (!s) return 0;
+  let c = s.replace(/\s+/g, '');
+  if (c.includes(',') && c.includes('.')) {
+    c = c.lastIndexOf(',') > c.lastIndexOf('.') ? c.replace(/\./g, '').replace(',', '.') : c.replace(/,/g, '');
+  } else if (c.includes(',')) {
+    const p = c.split(',');
+    c = (p.length === 2 && p[1].length <= 3) ? c.replace(',', '.') : c.replace(/,/g, '');
+  }
+  const n = parseFloat(c);
+  return Number.isFinite(n) ? n : 0;
+}
+function pqParseDateIso(v) {
+  if (v == null || v === '') return { iso: '', display: '' };
+  if (typeof v === 'number' && v > 20000 && v < 80000) {
+    // Excel serial date
+    const d = new Date(Math.round((v - 25569) * 86400 * 1000));
+    const y = d.getUTCFullYear(), m = String(d.getUTCMonth() + 1).padStart(2, '0'), day = String(d.getUTCDate()).padStart(2, '0');
+    return { iso: `${y}-${m}-${day}`, display: `${day}/${m}/${y}` };
+  }
+  const s = String(v).trim();
+  let m = s.match(/^(\d{2})\/(\d{2})\/(\d{4})(.*)$/);
+  if (m) return { iso: `${m[3]}-${m[2]}-${m[1]}`, display: s };
+  m = s.match(/^(\d{4})-(\d{2})-(\d{2})(.*)$/);
+  if (m) return { iso: `${m[1]}-${m[2]}-${m[3]}`, display: `${m[3]}/${m[2]}/${m[1]}${m[4] || ''}` };
+  return { iso: '', display: s };
+}
+function pqSanitizeMani(v) {
+  return String(v || '').replace(/[^a-zA-Z0-9\-\/]/g, '');
+}
+
+function pqPick(normRow, candidates) {
+  for (const c of candidates) {
+    if (normRow[c] !== undefined && normRow[c] !== '') return normRow[c];
+  }
+  for (const [k, val] of Object.entries(normRow)) {
+    if (val === undefined || val === '') continue;
+    if (candidates.some(c => k.includes(c))) return val;
+  }
+  return '';
+}
+
+function pqExtractRow(raw) {
+  const nr = {};
+  Object.keys(raw || {}).forEach(k => { nr[pqNormKey(k)] = raw[k]; });
+  const guia = String(pqPick(nr, ['guiahija', 'guia', 'hawb', 'awb', 'nroguia']) || '').trim().toUpperCase();
+  const lpn = String(pqPick(nr, ['lpn', 'lpns', 'etiqueta', 'bultoid']) || '').trim().toUpperCase();
+  const disponible = pqParseNum(pqPick(nr, ['disponible', 'stockfisico', 'bultos', 'cantidad', 'piezas']));
+  const pesoBruto = +pqParseNum(pqPick(nr, ['pesobruto', 'peso', 'kg', 'kilos'])).toFixed(3);
+  const tipoIngreso = pqNorm(pqPick(nr, ['tipodeingreso', 'tipoingreso', 'sector', 'regimen', 'modalidad', 'tipo']));
+  const ubicacion = String(pqPick(nr, ['ubicacion', 'posicion', 'box', 'sectorubicacion']) || '').trim();
+  const pesoBalanza = pqPick(nr, ['pesobalanza', 'balanza']);
+  const fechaObj = pqParseDateIso(pqPick(nr, ['fechadecreacion', 'fechacreacion', 'fecha', 'fechaingreso', 'creacion']));
+  const remito = String(pqPick(nr, ['remitomani', 'remito', 'mani', 'manifiesto']) || '').trim();
+  const estado = pqNorm(pqPick(nr, ['estado', 'status']));
+  const consignatarioRaw = String(pqPick(nr, ['consignatario', 'cliente', 'razonsocial', 'importador']) || '').trim();
+  return {
+    guia, lpn, disponible, pesoBruto, tipoIngreso, ubicacion,
+    pesoBalanza: pesoBalanza !== '' ? +pqParseNum(pesoBalanza).toFixed(3) : '',
+    fechaIso: fechaObj.iso, fechaDisplay: fechaObj.display,
+    remito, estado, consignatarioRaw
+  };
+}
+
+function pqHomologar(row) {
+  const guiaN = pqNorm(row.guia);
+  const consN = pqNorm(row.consignatarioRaw);
+  const prefijoGuia = guiaN.split('-')[0] || guiaN.slice(0, 3);
+
+  let boxSug = '';
+  // 1. Coincidencia exacta normalizada por prefijo / guía / código
+  for (const p of pqState.tablaPrefijos || []) {
+    const pk = pqNorm(p.prefijo || p.codigo || p.clave);
+    if (!pk) continue;
+    if (guiaN === pk || prefijoGuia === pk || guiaN.startsWith(pk)) {
+      if (p.box) boxSug = String(p.box).trim();
+      if (p.consignatario) return { nombre: String(p.consignatario).trim(), homologado: true, boxSug };
+    }
+  }
+  for (const c of pqState.tablaConsignatario || []) {
+    const ck = pqNorm(c.codigo || c.alias || c.original);
+    const cn = pqNorm(c.consignatario || c.nombre);
+    if (!ck && !cn) continue;
+    if ((ck && (consN === ck || guiaN === ck || prefijoGuia === ck)) || (cn && consN === cn)) {
+      return { nombre: String(c.consignatario || c.nombre).trim(), homologado: true, boxSug: c.box || boxSug };
+    }
+  }
+  // 2. Coincidencia parcial / alias
+  for (const c of pqState.tablaConsignatario || []) {
+    const aliases = String(c.alias || c.original || c.codigo || '').split(/[;,|]/).map(pqNorm).filter(Boolean);
+    const target = String(c.consignatario || c.nombre || '').trim();
+    if (!target) continue;
+    if (consN && aliases.some(a => consN.includes(a) || a.includes(consN))) {
+      return { nombre: target, homologado: true, boxSug: c.box || boxSug };
+    }
+  }
+  // 3. Sin match -> mantener original y marcar "Sin homologar"
+  return { nombre: row.consignatarioRaw || '—', homologado: false, boxSug };
+}
+
+function pqGetFilteredRows() {
+  const allowedTypes = new Set(['COURIER', 'COURIER - COURIER']);
+  if (pqState.incluirCouriersPlural) allowedTypes.add('COURIERS');
+
+  const hasEstadoCol = pqState.rawRows.some(r => r.estado !== '');
+  const seenLpn = new Set();
+  const q = pqNorm(pqState.buscarTexto);
+  const out = [];
+
+  for (const r of pqState.rawRows) {
+    // Filtro Tipo de Ingreso Courier
+    if (r.tipoIngreso && !allowedTypes.has(r.tipoIngreso)) continue;
+    if (!r.tipoIngreso) continue;
+    // Filtro Estado OK
+    if (pqState.soloEstadoOk && hasEstadoCol && r.estado && r.estado !== 'OK') continue;
+    // Filtro rango de fechas
+    if (pqState.fechaDesde && (!r.fechaIso || r.fechaIso < pqState.fechaDesde)) continue;
+    if (pqState.fechaHasta && (!r.fechaIso || r.fechaIso > pqState.fechaHasta)) continue;
+    // Deduplicación por LPN (conservando trazabilidad de Guía hija)
+    const dedupKey = r.lpn || `${r.guia}__${out.length}`;
+    if (seenLpn.has(dedupKey)) continue;
+    seenLpn.add(dedupKey);
+
+    const hom = pqHomologar(r);
+    const ed = pqState.edits[dedupKey] || {};
+    const consFinal = ed.consignatario !== undefined ? ed.consignatario : hom.nombre;
+    const boxFinal = ed.box !== undefined ? ed.box : (hom.boxSug || '');
+    const taraFinal = ed.tara !== undefined ? ed.tara : '';
+    const homologado = ed.consignatario !== undefined ? true : hom.homologado;
+
+    const item = { ...r, dedupKey, consFinal, boxFinal, taraFinal, homologado };
+    if (q) {
+      const hay = pqNorm([item.guia, item.lpn, item.ubicacion, item.consFinal, item.boxFinal, item.remito].join(' '));
+      if (!hay.includes(q)) continue;
+    }
+    out.push(item);
+  }
+  return out;
+}
+
+window.pqHandleFiles = function (ev) {
+  const files = Array.from(ev.target.files || []);
+  if (!files.length) return;
+  if (typeof XLSX === 'undefined') return alert('No se cargó la librería SheetJS (XLSX).');
+
+  let pending = files.length;
+  const loadedRows = [];
+  const names = [];
+
+  files.forEach(file => {
+    names.push(file.name);
+    const reader = new FileReader();
+    reader.onload = e => {
+      try {
+        const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
+        const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' });
+        rows.forEach(raw => {
+          const parsed = pqExtractRow(raw);
+          if (parsed.guia || parsed.lpn) loadedRows.push(parsed);
+        });
+      } catch (err) {
+        alert('❌ Error leyendo ' + file.name + ': ' + err.message);
+      } finally {
+        pending--;
+        if (pending === 0) {
+          pqState.rawRows = loadedRows;
+          pqState.fileNames = names;
+          pqState.selectedLpns.clear();
+          renderVolumetriaMap();
+        }
+      }
+    };
+    reader.readAsArrayBuffer(file);
+  });
+  ev.target.value = '';
+};
+
+window.pqToggleRow = function (key, checked) {
+  if (checked) pqState.selectedLpns.add(key);
+  else pqState.selectedLpns.delete(key);
+  renderVolumetriaMap();
+};
+window.pqToggleAll = function (checked) {
+  const rows = pqGetFilteredRows();
+  if (checked) rows.forEach(r => pqState.selectedLpns.add(r.dedupKey));
+  else pqState.selectedLpns.clear();
+  renderVolumetriaMap();
+};
+window.pqEditField = function (key, field, val) {
+  if (!pqState.edits[key]) pqState.edits[key] = {};
+  pqState.edits[key][field] = val;
+};
+window.pqScanEnter = function (ev) {
+  if (ev.key !== 'Enter') return;
+  const q = pqNorm(ev.target.value);
+  if (!q) return;
+  const rows = pqGetFilteredRows();
+  const matches = rows.filter(r => pqNorm(r.guia).includes(q) || pqNorm(r.lpn) === q);
+  if (!matches.length) return alert('No se encontró ninguna guía/LPN Courier con "' + ev.target.value + '".');
+  matches.forEach(m => pqState.selectedLpns.add(m.dedupKey));
+  ev.target.select();
+  renderVolumetriaMap();
+};
+window.pqAplicarLote = function () {
+  if (!pqState.selectedLpns.size) return alert('Tildá al menos una fila para asignar en lote.');
+  const box = ($('pqBatchBox')?.value || '').trim();
+  const cons = ($('pqBatchCons')?.value || '').trim().toUpperCase();
+  if (!box && !cons) return alert('Ingresá un Box y/o un Consignatario para aplicar en lote.');
+  pqState.selectedLpns.forEach(k => {
+    if (!pqState.edits[k]) pqState.edits[k] = {};
+    if (box) pqState.edits[k].box = box;
+    if (cons) pqState.edits[k].consignatario = cons;
+  });
+  renderVolumetriaMap();
+};
+window.pqCopiarRemito = function (rawRemito) {
+  const clean = pqSanitizeMani(rawRemito);
+  if (!clean) return alert('No hay Remito / MANI para copiar.');
+  if (navigator.clipboard?.writeText) navigator.clipboard.writeText(clean).catch(() => {});
+  alert('📋 Remito / MANI sanitizado copiado:\n' + clean);
+};
+window.pqExportar = function (fmt) {
+  const rows = pqGetFilteredRows();
+  const sel = pqState.selectedLpns.size ? rows.filter(r => pqState.selectedLpns.has(r.dedupKey)) : rows;
+  if (!sel.length) return alert('No hay filas Courier para exportar.');
+  const data = sel.map(r => ({
+    'Guía hija': r.guia,
+    'LPN': r.lpn,
+    'Disponible': r.disponible,
+    'Peso bruto': r.pesoBruto,
+    'Ubicación': r.ubicacion,
+    'Peso Balanza': r.pesoBalanza,
+    'TARA': r.taraFinal,
+    'LLEVAR A BOX': r.boxFinal,
+    'CONSIGNATARIO': r.consFinal,
+    'FECHA DE CREACION': r.fechaDisplay
+  }));
+  if (fmt === 'CSV') {
+    const headers = Object.keys(data[0]);
+    const csv = [headers.join(';'), ...data.map(row => headers.map(h => `"${String(row[h] ?? '').replace(/"/g, '""')}"`).join(';'))].join('\n');
+    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `adelanto_courier_${todayStr()}.csv`; a.click();
+  } else {
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.json_to_sheet(data);
+    XLSX.utils.book_append_sheet(wb, ws, 'Imprimir_ECOMMERS');
+    XLSX.writeFile(wb, `adelanto_courier_${todayStr()}.xlsx`);
+  }
+};
+window.pqImprimir = function () {
+  document.body.classList.add('printing-pq');
+  window.print();
+  setTimeout(() => document.body.classList.remove('printing-pq'), 400);
+};
+window.pqAbrirTablasMapeo = function () {
+  $('modalPqTablas')?.remove();
+  const w = document.createElement('div');
+  w.id = 'modalPqTablas'; w.className = 'modal-backdrop';
+  w.innerHTML = `<div class="modal-card" style="max-width:740px;">
+    <div class="section-header"><h2>🗂️ Tablas de Homologación (Consignatarios y Prefijos)</h2><button type="button" class="btn btn-ghost" onclick="document.getElementById('modalPqTablas').remove()">✕</button></div>
+    <p style="font-size:var(--fs-sub);color:var(--text-muted);margin-top:0;">Cargá o editá en JSON tus tablas <b>Tabla_Consignatario</b> (campos: <code>codigo</code>, <code>alias</code>, <code>consignatario</code>, <code>box</code>) y <b>Tabla_Prefijos</b> (campos: <code>prefijo</code>, <code>consignatario</code>, <code>box</code>). También podés importar desde Excel/CSV.</p>
+    <div class="grid-form">
+      <div><label>Tabla_Consignatario (JSON)</label><textarea id="pqTxtCons" rows="7" class="mono-code">${esc(JSON.stringify(pqState.tablaConsignatario, null, 2))}</textarea></div>
+      <div><label>Tabla_Prefijos (JSON)</label><textarea id="pqTxtPref" rows="7" class="mono-code">${esc(JSON.stringify(pqState.tablaPrefijos, null, 2))}</textarea></div>
+    </div>
+    <div class="flex-row" style="margin-top:12px;justify-content:space-between;">
+      <label class="btn btn-sky btn-sm" style="margin:0;cursor:pointer;">📥 Importar Excel/CSV Consignatarios<input type="file" accept=".xlsx,.xls,.csv" style="display:none" onchange="pqImportarTablaExcel(event,'cons')" /></label>
+      <div class="flex-row">
+        <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('modalPqTablas').remove()">Cancelar</button>
+        <button type="button" class="btn btn-lime btn-sm" onclick="pqGuardarTablasMapeo()">💾 Guardar Tablas</button>
+      </div>
+    </div>
+  </div>`;
+  document.body.appendChild(w);
+};
+window.pqImportarTablaExcel = function (ev, tipo) {
+  const f = ev.target.files?.[0]; if (!f || typeof XLSX === 'undefined') return;
+  const r = new FileReader();
+  r.onload = e => {
+    try {
+      const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
+      const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' });
+      if (tipo === 'cons') $('pqTxtCons').value = JSON.stringify(rows, null, 2);
+      else $('pqTxtPref').value = JSON.stringify(rows, null, 2);
+    } catch (err) { alert('Error: ' + err.message); }
+  };
+  r.readAsArrayBuffer(f);
+};
+window.pqGuardarTablasMapeo = function () {
+  try {
+    const c = JSON.parse($('pqTxtCons').value || '[]');
+    const p = JSON.parse($('pqTxtPref').value || '[]');
+    pqState.tablaConsignatario = Array.isArray(c) ? c : [];
+    pqState.tablaPrefijos = Array.isArray(p) ? p : [];
+    localStorage.setItem(PQ_LS_CONS, JSON.stringify(pqState.tablaConsignatario));
+    localStorage.setItem(PQ_LS_PREF, JSON.stringify(pqState.tablaPrefijos));
+    $('modalPqTablas')?.remove();
+    renderVolumetriaMap();
+  } catch (e) {
+    alert('❌ JSON inválido: ' + e.message);
+  }
+};
+
+function renderGrillaAdelantoCourier() {
+  poblarDatalistBoxes();
+  const rows = pqGetFilteredRows();
+  const totalDisp = rows.reduce((a, r) => a + r.disponible, 0);
+  const totalKg = rows.reduce((a, r) => a + r.pesoBruto, 0);
+  const unmappedCount = rows.filter(r => !r.homologado).length;
+  const allChecked = rows.length > 0 && rows.every(r => pqState.selectedLpns.has(r.dedupKey));
+
+  let tbodyHtml = '';
+  if (!rows.length) {
+    tbodyHtml = `<tr><td colspan="12" style="text-align:center;padding:24px;color:var(--text-muted);">
+      ${pqState.rawRows.length ? 'Ninguna guía cumple los filtros de tipo de ingreso <b>COURIER</b> / fechas / estado.' : 'Subí uno o varios archivos <b>Export*</b> (.xlsx / .xls / .csv) arriba para procesar las guías <b>COURIER</b> a adelantar.'}
+    </td></tr>`;
+  } else if (pqState.agruparPorGuia) {
+    const groups = new Map();
+    rows.forEach(r => {
+      const k = r.guia || 'SIN GUÍA';
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(r);
+    });
+    groups.forEach((items, guiaKey) => {
+      items.forEach(r => { tbodyHtml += renderPqRow(r); });
+      const subD = items.reduce((a, x) => a + x.disponible, 0);
+      const subK = items.reduce((a, x) => a + x.pesoBruto, 0);
+      tbodyHtml += `<tr class="pq-subtotal-row">
+        <td class="pq-no-print"></td>
+        <td colspan="2">Subtotal Guía ${esc(guiaKey)} (${items.length} LPN)</td>
+        <td>${subD}</td>
+        <td>${subK.toFixed(2)} kg</td>
+        <td colspan="7"></td>
+      </tr>`;
+    });
+  } else {
+    tbodyHtml = rows.map(renderPqRow).join('');
+  }
+
+  return `<div class="pq-shell">
+    <div class="pq-card pq-no-print">
+      <div class="flex-row" style="justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <div>
+          <strong style="font-size:var(--fs-h3);color:var(--lime-bright);">📊 Adelanto Courier · Importación Export* (Solo Tipo de Ingreso COURIER)</strong>
+          <div style="font-size:var(--fs-label);color:var(--text-muted);">
+            ${pqState.fileNames.length ? `Archivos cargados: <b>${esc(pqState.fileNames.join(', '))}</b> · ${rows.length} LPNs Courier únicos${unmappedCount ? ` · <span style="color:var(--amber)">${unmappedCount} sin homologar</span>` : ''}` : 'Equivalente Power Query + ECOMMERS client-side · Filtra COURIER / COURIER - COURIER y deduplica por LPN.'}
+          </div>
+        </div>
+        <div class="flex-row">
+          <label class="btn btn-lime btn-sm" style="margin:0;cursor:pointer;">📥 Subir Export* (CSV/XLSX)<input type="file" multiple accept=".xlsx,.xls,.csv" style="display:none" onchange="pqHandleFiles(event)" /></label>
+          <button type="button" class="btn btn-sky btn-sm" onclick="pqAbrirTablasMapeo()">🗂️ Tablas Consignatarios / Prefijos</button>
+          <button type="button" class="btn btn-emerald btn-sm" onclick="pqExportar('XLSX')">📊 XLSX</button>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="pqExportar('CSV')">📄 CSV</button>
+          <button type="button" class="btn btn-amber btn-sm" onclick="pqImprimir()">🖨️ Imprimir</button>
+        </div>
+      </div>
+
+      <div class="grid-form">
+        <div><label>Escaneo / Buscador rápido (Enter tilda)</label><input type="text" id="pqBuscarInp" value="${esc(pqState.buscarTexto)}" placeholder="Guía hija, LPN, Consignatario..." oninput="window._pqSet('buscarTexto',this.value)" onkeydown="pqScanEnter(event)" /></div>
+        <div><label>Fecha desde</label><input type="date" value="${esc(pqState.fechaDesde)}" onchange="window._pqSet('fechaDesde',this.value)" /></div>
+        <div><label>Fecha hasta</label><input type="date" value="${esc(pqState.fechaHasta)}" onchange="window._pqSet('fechaHasta',this.value)" /></div>
+        <div style="display:flex;flex-direction:column;gap:5px;justify-content:center;padding-top:14px;">
+          <label style="display:flex;gap:6px;align-items:center;margin:0;cursor:pointer;"><input type="checkbox" ${pqState.soloEstadoOk ? 'checked' : ''} onchange="window._pqSet('soloEstadoOk',this.checked)" /> Filtrar Estado "OK"</label>
+          <label style="display:flex;gap:6px;align-items:center;margin:0;cursor:pointer;"><input type="checkbox" ${pqState.incluirCouriersPlural ? 'checked' : ''} onchange="window._pqSet('incluirCouriersPlural',this.checked)" /> Incluir "COURIERS"</label>
+          <label style="display:flex;gap:6px;align-items:center;margin:0;cursor:pointer;"><input type="checkbox" ${pqState.agruparPorGuia ? 'checked' : ''} onchange="window._pqSet('agruparPorGuia',this.checked)" /> Agrupar por Guía hija</label>
+        </div>
+      </div>
+
+      <div class="flex-row" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border);align-items:flex-end;">
+        <div style="min-width:160px;"><label>Asignar Box en lote (${pqState.selectedLpns.size} tildadas)</label><input type="text" id="pqBatchBox" list="datalistBoxes" placeholder="Ej: BOX 5" /></div>
+        <div style="min-width:200px;"><label>Asignar Consignatario en lote</label><input type="text" id="pqBatchCons" placeholder="Ej: NET COURIER" /></div>
+        <button type="button" class="btn btn-sky btn-sm" onclick="pqAplicarLote()">✅ Aplicar a tildadas</button>
+      </div>
+    </div>
+
+    <div class="pq-table-wrap">
+      <table class="pq-table">
+        <thead>
+          <tr>
+            <th class="pq-no-print" style="width:34px;text-align:center;"><input type="checkbox" ${allChecked ? 'checked' : ''} onchange="pqToggleAll(this.checked)" /></th>
+            <th>1. Guía hija</th>
+            <th>2. LPN</th>
+            <th>3. Disponible</th>
+            <th>4. Peso bruto</th>
+            <th>5. Ubicación</th>
+            <th>6. Peso Balanza</th>
+            <th>7. TARA</th>
+            <th>8. LLEVAR A BOX</th>
+            <th>9. CONSIGNATARIO</th>
+            <th>10. FECHA DE CREACION</th>
+            <th class="pq-no-print">MANI</th>
+          </tr>
+        </thead>
+        <tbody>${tbodyHtml}</tbody>
+        <tfoot>
+          <tr class="pq-total-row">
+            <td class="pq-no-print"></td>
+            <td colspan="2">TOTAL GENERAL (${rows.length} LPNs Courier)</td>
+            <td>${totalDisp}</td>
+            <td>${totalKg.toFixed(2)} kg</td>
+            <td colspan="7"></td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  </div>`;
+}
+
+function renderPqRow(r) {
+  const checked = pqState.selectedLpns.has(r.dedupKey);
+  const kEsc = esc(r.dedupKey);
+  return `<tr class="${checked ? 'pq-checked' : ''}">
+    <td class="pq-no-print" style="text-align:center;"><input type="checkbox" ${checked ? 'checked' : ''} onchange="pqToggleRow('${kEsc}',this.checked)" /></td>
+    <td><b>${esc(r.guia)}</b></td>
+    <td class="mono-code">${esc(r.lpn)}</td>
+    <td>${r.disponible}</td>
+    <td>${r.pesoBruto.toFixed(2)}</td>
+    <td>${esc(r.ubicacion || '-')}</td>
+    <td>${r.pesoBalanza !== '' ? r.pesoBalanza : '-'}</td>
+    <td><input type="number" step="any" class="pq-inp" value="${esc(r.taraFinal)}" placeholder="kg" onchange="pqEditField('${kEsc}','tara',this.value)" /></td>
+    <td><input type="text" class="pq-inp pq-inp-box" list="datalistBoxes" value="${esc(r.boxFinal)}" placeholder="Box..." onchange="pqEditField('${kEsc}','box',this.value)" /></td>
+    <td>${esc(r.consFinal)}${!r.homologado ? '<span class="pq-badge-unmapped">Sin homologar</span>' : ''}</td>
+    <td>${esc(r.fechaDisplay || '-')}</td>
+    <td class="pq-no-print">${r.remito ? `<button type="button" class="btn btn-ghost btn-sm" title="Copiar Remito/MANI sanitizado" onclick="pqCopiarRemito('${esc(r.remito)}')">📋</button>` : '-'}</td>
+  </tr>`;
+}
+
+window._pqSet = function (k, v) { pqState[k] = v; renderVolumetriaMap(); };
+
+/* ---------- Render Tarjetas, Resumen por Sector, Grilla y PB/PA ---------- */
+function tile(i, f) {
+  const c = i.boxCfg, uni = f && i.guiasEnBox.some(g => consDe(g) === f);
+  return `<div class="box-tile ${uni ? 'unify-match' : ''}" data-box="${esc(i.boxName)}" tabindex="0" ${i.arrastre ? 'style="border-color:#ef4444;border-width:2px"' : ''}>
+  <div class="box-header"><span>${esc(i.boxName)}</span><span class="tag-pill">${c.capBultos ? i.pctOcupacion + '%' : '∞'}</span></div>
+  <div class="box-sector">${esc(c.sector)}</div>
+  ${i.arrastre ? '<b style="color:#ef4444">⚠ Carga de un día anterior</b>' : ''}${i.carga ? '<b style="color:#f97316">🚚 Pendiente de carga</b>' : ''}
+  <div class="meter-bar"><div class="meter-fill ${i.pctOcupacion >= 85 ? 'fill-full' : i.pctOcupacion >= 55 ? 'fill-warn' : 'fill-ok'}" style="width:${Math.min(100, i.pctOcupacion)}%"></div></div>
+  <div style="font-size:var(--fs-micro)">Bultos <b>${i.bultosOcupados}/${c.capBultos || '∞'}</b> · Kg <b>${i.kgOcupados.toFixed(1)}/${c.capKg || '∞'}</b></div>
+  <div class="box-guias-mini">${i.guiasEnBox.slice(0, 3).map(g => `• <b>${esc(g.guiaHija)}</b> (${esc(g.consignatario)})`).join('<br>') || 'Box libre'}${i.guiasEnBox.length > 3 ? '<br>+' + (i.guiasEnBox.length - 3) + ' más' : ''}</div></div>`;
+}
+
+function opciones(sel, base, list) {
+  const v = sel.value;
+  sel.innerHTML = base + list.map(([k, t]) => `<option value="${esc(k)}">${esc(t)}</option>`).join('');
+  if ([...sel.options].some(o => o.value === v)) sel.value = v;
+}
+
+window.toggleSectorResumenDetalle = function (secName) {
+  selectedSectorResumen = selectedSectorResumen === secName ? null : secName;
+  renderVolumetriaMap();
+};
+
+function renderResumenPorSector(allOfficial) {
+  const cardsHtml = OFFICIAL_SECTORS.map(secName => {
+    const boxesSec = allOfficial.filter(i => i.boxCfg.sector === secName);
+    const guiasSec = boxesSec.flatMap(i => i.guiasEnBox.map(g => ({ ...g, _box: i.boxName })));
+    const bultos = boxesSec.reduce((a, i) => a + i.bultosOcupados, 0);
+    const capBultos = boxesSec.reduce((a, i) => a + (i.boxCfg.capBultos || 0), 0);
+    const kg = boxesSec.reduce((a, i) => a + i.kgOcupados, 0);
+    const pct = capBultos > 0 ? Math.min(100, Math.round((bultos / capBultos) * 100)) : 0;
+    const fillCls = pct >= 85 ? 'fill-full' : pct >= 55 ? 'fill-warn' : 'fill-ok';
+    const isAct = selectedSectorResumen === secName;
+
+    return `<div class="sec-card ${isAct ? 'active' : ''}" onclick="toggleSectorResumenDetalle('${esc(secName)}')">
+      <div class="sec-card-head">
+        <div class="sec-card-title">🏭 ${esc(secName)}</div>
+        <span class="tag-pill">${boxesSec.length} pos.</span>
+      </div>
+      <div class="meter-bar"><div class="meter-fill ${fillCls}" style="width:${pct}%"></div></div>
+      <div class="sec-card-stats">
+        <div class="sec-stat-pill"><strong>${guiasSec.length}</strong><span>Guías</span></div>
+        <div class="sec-stat-pill"><strong>${bultos}</strong><span>Bultos</span></div>
+        <div class="sec-stat-pill"><strong>${kg.toFixed(1)}</strong><span>Kg</span></div>
+      </div>
+      <div style="font-size:var(--fs-micro);color:var(--text-muted);text-align:right;">
+        ${isAct ? '▲ Ocultar detalle de guías' : '▼ Clic para ver guías del sector'}
+      </div>
+    </div>`;
+  }).join('');
+
+  let detailHtml = '';
+  if (selectedSectorResumen && OFFICIAL_SET.has(selectedSectorResumen)) {
+    const boxesSec = allOfficial.filter(i => i.boxCfg.sector === selectedSectorResumen);
+    const guiasSec = boxesSec.flatMap(i => i.guiasEnBox.map(g => ({ ...g, _box: i.boxName })));
+    const totBultos = guiasSec.reduce((a, g) => a + (parseInt(g.bultos, 10) || 0), 0);
+    const totKg = guiasSec.reduce((a, g) => a + kgDe(g), 0);
+
+    detailHtml = `<div class="sec-detail-panel">
+      <div class="flex-row" style="justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <div>
+          <strong style="font-size:var(--fs-h3);color:var(--lime-bright);">📦 Guías en ${esc(selectedSectorResumen)}</strong>
+          <div style="font-size:var(--fs-label);color:var(--text-muted);">${guiasSec.length} guía(s) · ${totBultos} bultos · ${totKg.toFixed(1)} kg totales</div>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="toggleSectorResumenDetalle('${esc(selectedSectorResumen)}')">✕ Cerrar</button>
+      </div>
+      ${guiasSec.length ? `<div class="sheet-wrapper" style="margin-top:0;"><table class="ecommers-table" style="min-width:640px;">
+        <thead><tr><th>Guía hija</th><th>Consignatario</th><th>Posición / Box</th><th>Cantidad (Bultos)</th><th>Kg</th><th>Turno</th></tr></thead>
+        <tbody>${guiasSec.map(g => `<tr>
+          <td><b>${esc(g.guiaHija)}</b></td>
+          <td>${esc(g.consignatario || 'Sin consignatario')}</td>
+          <td><span class="tag-pill">${esc(g._box)}</span></td>
+          <td>${g.bultos || 0}</td>
+          <td>${kgDe(g).toFixed(1)} kg</td>
+          <td>${esc(g.turno || '-')}</td>
+        </tr>`).join('')}</tbody>
+      </table></div>` : '<div class="empty-box">No hay guías activas ubicadas actualmente en este sector.</div>'}
+    </div>`;
+  }
+
+  return `<div class="sec-summary-grid">${cardsHtml}</div>${detailHtml}`;
+}
+
+renderVolumetriaMap = function () {
+  sembrar();
+  const mode = state.mapaViewMode || 'TARJETAS';
+  ['Tarjetas', 'Sectores', 'Grilla', 'Pbpa'].forEach(m => $('btnMapaVista' + m)?.classList.toggle('active', mode === m.toUpperCase()));
+  const sS = $('filtroSectorMapa'), sC = $('filtroUnificacionConsignatario');
+  opciones(sS, '<option value="TODOS">Todos los sectores</option>', OFFICIAL_SECTORS.map(s => [s, s]));
+  opciones(sC, '<option value="">Sin resaltar consignatario</option>', Object.entries(state.consignatarios || {}));
+
+  const q = $('mapaBuscarTexto').value.trim().toLowerCase(), fo = $('filtroOcupacionMapa').value, fc = sC.value, soloAl = $('chkArrastre').checked;
+
+  // Solo posiciones de los 7 sectores predeterminados
+  const all = Object.keys(state.boxes)
+    .filter(n => !state.boxes[n].oculto && OFFICIAL_SET.has(state.boxes[n].sector))
+    .map(info);
+
+  const list = all.filter(i => {
+    const n = i.guiasEnBox.length, p = i.pctOcupacion;
+    if (mode === 'PBPA') return [SEC.PB, SEC.PA].includes(i.boxCfg.sector); // Mostrar TODOS los boxes de PB y PA tengan o no carga
+    if (sS.value !== 'TODOS' && i.boxCfg.sector !== sS.value) return false;
+    if (fo === 'LIBRE' && n) return false;
+    if (fo === 'CON_ESPACIO' && p >= 85) return false;
+    if (fo === 'CASI_LLENO_COMPLETO' && p < 85) return false;
+    if (soloAl && !i.arrastre) return false;
+    if (fc && !i.guiasEnBox.some(g => consDe(g) === fc)) return false;
+    return !q || [i.boxName, i.boxCfg.sector, i.boxCfg.orientacion, ...i.guiasEnBox.flatMap(g => [g.guiaHija, g.manifiesto, g.consignatario, g.turno, g.operario])].join(' ').toLowerCase().includes(q);
+  });
+
+  $('kpiVolPosiciones').textContent = all.length;
+  $('kpiVolLibres').textContent = all.filter(i => !i.guiasEnBox.length).length;
+  $('kpiVolConEspacio').textContent = all.filter(i => i.guiasEnBox.length && i.pctOcupacion < 85).length;
+  $('kpiVolAlertaCupo').textContent = all.filter(i => i.pctOcupacion >= 85).length;
+  $('cntNavMapaBoxes').textContent = all.length;
+  const al = all.filter(i => i.arrastre).length;
+  $('mapaResultados').textContent = `${list.length} posiciones encontradas` + (al ? `, ${al} con carga arrastrada` : '');
+
+  const ban = $('bannerUnificacionMapa');
+  ban.classList.toggle('hidden', !fc);
+  if (fc) {
+    const gs = all.flatMap(i => i.guiasEnBox.filter(g => consDe(g) === fc).map(g => [i, g]));
+    ban.innerHTML = `<b>${esc(state.consignatarios[fc] || fc)}</b>: ${gs.length} guías, ${gs.reduce((a, [, g]) => a + (+g.bultos || 0), 0)} bultos, ${gs.reduce((a, [, g]) => a + kgDe(g), 0).toFixed(1)} kg en ${esc([...new Set(gs.map(([i]) => i.boxName))].join(', ')) || 'ninguna posición'}`;
+  }
+
+  const grid = l => `<div class="vol-grid">${l.map(i => tile(i, fc)).join('')}</div>`;
+  let h = '';
+  if (mode === 'GRILLA') {
+    h = renderGrillaAdelantoCourier();
+  } else if (mode === 'SECTORES') {
+    h = renderResumenPorSector(all);
+  } else if (mode === 'PBPA') {
+    const pbBoxes = all.filter(i => i.boxCfg.sector === SEC.PB);
+    const paBoxes = all.filter(i => i.boxCfg.sector === SEC.PA);
+    h = `<h3 style="margin:14px 0 6px;color:var(--lime-bright);">📦 ${esc(SEC.PB)} (${pbBoxes.length} boxes)</h3>` + grid(pbBoxes)
+      + `<h3 style="margin:18px 0 6px;color:var(--lime-bright);">📦 ${esc(SEC.PA)} (${paBoxes.length} boxes)</h3>` + grid(paBoxes);
+  } else {
+    h = list.length ? grid(list) : '<div class="empty-box">Ninguna posición coincide. Quitá algún filtro.</div>';
+  }
+
+  $('contenedorMultivistaMapa').innerHTML = h;
+  const p = esProg();
+  document.querySelectorAll('[onclick="abrirModalGestionSector()"],[onclick="abrirModalNuevoBox()"]').forEach(b => b.classList.toggle('hidden', !p));
+};
+
+/* ---------- Modal de datos en bruto ---------- */
+const editar0 = seleccionarBoxMapa;
+seleccionarBoxMapa = function (n) {
+  cerrarRaw();
+  const i = info(n), c = i.boxCfg, movs = (state.movBox || []).filter(m => m.de === n || m.a === n || i.guiasEnBox.some(g => g.id === m.guiaId));
+  const w = document.createElement('div'); w.id = 'modalRawBox'; w.className = 'modal-backdrop';
+  w.innerHTML = `<div class="card-sub" style="background:var(--surface);max-width:760px;width:94%;max-height:86vh;overflow:auto">
+  <h3>${esc(n)}</h3><p>${esc(c.sector)}. ${REGLA[c.regla || '']}. ${i.bultosOcupados}/${c.capBultos || '∞'} bultos, ${i.kgOcupados.toFixed(1)}/${c.capKg || '∞'} kg.</p>
+  ${i.guiasEnBox.map(g => { const m = movs.find(x => x.guiaId === g.id && x.a === n); return `<details open><summary><b>${esc(g.guiaHija)}</b>: ${esc(g.consignatario)}</summary><p>Turno ${esc(g.turno || '—')}, la llevó ${esc(g.operario || '—')}<br>${esc(g.bultos)} bultos, ${kgDe(g)} kg<br>Ingreso: ${esc(g.fechaHoraUbicacion || g.fechaUbicacion || '—')}<br>Sector origen: ${esc(m?.de ? state.boxes[m.de]?.sector || m.de : g.origen || '—')}</p><pre style="white-space:pre-wrap;font-size:11px">${esc(JSON.stringify(g, null, 1))}</pre></details>`; }).join('') || '<p>Box libre.</p>'}
+  <h4>Movimientos</h4>${movs.slice(0, 60).map(m => `<div>${fmtTs(m.ts)}, ${esc(m.guia)}: ${esc(m.de || 'ingreso')} a ${esc(m.a || 'egreso')} (${esc(m.op || '—')})</div>`).join('') || '<div>Sin movimientos registrados.</div>'}
+  ${esProg() ? `<p><label>Regla <select id="rawRegla">${Object.entries(REGLA).map(([k, t]) => `<option value="${k}" ${k === (c.regla || '') ? 'selected' : ''}>${t}</option>`).join('')}</select></label> <button class="btn btn-sky btn-sm" id="rawEditar">Editar posición</button> <button class="btn btn-ghost btn-sm" id="rawQuitar">Quitar del mapa</button></p>` : ''}
+  <button class="btn btn-lime btn-sm" id="rawCerrar">Cerrar</button></div>`;
+  document.body.appendChild(w);
+  w.onclick = e => { if (e.target === w || e.target.id === 'rawCerrar') cerrarRaw(); };
+  if (esProg()) {
+    $('rawRegla').onchange = e => { state.boxes[n].regla = e.target.value; saveState(); renderVolumetriaMap(); };
+    $('rawEditar').onclick = () => { cerrarRaw(); editar0(n); };
+    $('rawQuitar').onclick = () => { if (i.guiasEnBox.length) return alert('Primero mové la carga de este box.'); if (confirm('¿Quitar ' + n + ' del mapa?')) { state.boxes[n].oculto = true; saveState(); cerrarRaw(); renderVolumetriaMap(); } };
+  }
+};
+function cerrarRaw() { $('modalRawBox')?.remove(); }
+
+/* ---------- Inventario Inicial ---------- */
+const BK = 'courier_tca_backup_inventario';
+const norm = v => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^BOX0+/, 'BOX');
+function aplicar(cambios) {
+  cambios.forEach(([g, box, fecha, hora]) => { g.box = box; g.fechaUbicacion = fecha; g.fechaHoraUbicacion = hora; g.fechaActualizacion = todayStr(); });
+  saveState(); cambios.forEach(([g]) => guardarGuiaEnSupabase(g)); renderAll();
+}
+window.inventarioInicial = function () {
+  if (!hasValidAdminSession()) return alert('Ingresá con un perfil interno.');
+  if (!state.wmsHasExport) return alert('Primero importá el export.');
+  sembrar();
+  const pos = new Map(Object.keys(state.boxes).filter(n => !state.boxes[n].oculto).map(n => [norm(n), n]));
+  const cambios = []; let sin = 0, fase1 = 0;
+  state.guias.filter(g => !g.espacioLiberado).forEach(g => {
+    const hit = state.wmsIndex?.[String(g.guiaHija || '').trim().toUpperCase()]; if (!hit) return;
+    const dest = pos.get(norm(hit.ubicacionWms));
+    if (!dest) sin++; else if (g.fase < 2) fase1++; else if (g.box !== dest) cambios.push([g, dest, todayStr(), exactDateTimeStr()]);
+  });
+  if (!confirm(`Inventario Inicial: se ubicarán ${cambios.length} guías.\nSin posición reconocida: ${sin}. En fase 1 (no se tocan): ${fase1}.\nSe guarda un respaldo antes. ¿Continuar?`)) return;
+  localStorage.setItem(BK, JSON.stringify(cambios.map(([g]) => [g.id, g.box || '', g.fechaUbicacion || '', g.fechaHoraUbicacion || ''])));
+  aplicar(cambios);
+};
+window.deshacerInventario = function () {
+  if (!hasValidAdminSession()) return;
+  const b = JSON.parse(localStorage.getItem(BK) || 'null');
+  if (!b) return alert('No hay respaldo en este equipo.');
+  if (!confirm('¿Restaurar las posiciones previas al último Inventario Inicial?')) return;
+  aplicar(b.map(([id, ...r]) => [state.guias.find(g => g.id === id), ...r]).filter(c => c[0]));
+};
+
+/* ---------- Controles ---------- */
+$('btnMapaVistaGrilla').insertAdjacentHTML('afterend', `<button type="button" class="btn btn-ghost btn-sm" id="btnMapaVistaPbpa" onclick="setMapaViewMode('PBPA')">Boxes Planta Baja y Alta</button>`);
+$('bannerUnificacionMapa').insertAdjacentHTML('beforebegin', `<div class="flex-row" style="align-items:center;gap:12px;flex-wrap:wrap;margin:8px 0">
+<label style="display:inline-flex;gap:6px;align-items:center;margin:0;cursor:pointer;"><input type="checkbox" id="chkArrastre"> Solo carga arrastrada</label>
+<button type="button" class="btn btn-ghost btn-sm" id="btnLimpiarMapa">Limpiar filtros</button>
+<button type="button" class="btn btn-lime btn-sm" onclick="inventarioInicial()">Inventario Inicial</button>
+<button type="button" class="btn btn-ghost btn-sm" onclick="deshacerInventario()">Deshacer inventario</button>
+<b id="mapaResultados" aria-live="polite"></b></div>`);
+$('chkArrastre').onchange = () => renderVolumetriaMap();
+$('btnLimpiarMapa').onclick = () => { $('mapaBuscarTexto').value = ''; $('filtroSectorMapa').value = 'TODOS'; $('filtroOcupacionMapa').value = 'TODOS'; $('filtroUnificacionConsignatario').value = ''; $('chkArrastre').checked = false; renderVolumetriaMap(); };
+const abrir = e => { const b = e.target.closest('[data-box]'); if (b?.dataset.box && (e.type === 'click' || e.key === 'Enter')) seleccionarBoxMapa(b.dataset.box); };
+$('contenedorMultivistaMapa').addEventListener('click', abrir);
+$('contenedorMultivistaMapa').addEventListener('keydown', abrir);
+foto();
+renderVolumetriaMap();
+})();
+</script>
 </body>
 </html>
-
